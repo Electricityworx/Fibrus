@@ -28,6 +28,8 @@ Each plan has three buttons:
 
 Where build work can need a TTRO (the Cumbria site), each task in the **All tasks** table has a **TTRO required** box. Tick it, then track the submission: not submitted yet, submitted and pending approval, rejected or accepted. If it's rejected, a second submission appears. Work waiting on a TTRO isn't planned until the TTRO is accepted, and the TTRO status is shared with your team.
 
+Each task also has a **Permit/Public** drop-down. Choose Permit or Public; the choice is shared with your team, shows on the poling job sheets and in the copied list, and you can filter the table by it with the drop-down above the table.
+
 On Build work, **Poling job sheets** lets you type each pole's size, then download a PDF for the poling team. It starts with a map of the whole poling plan and a list of every job, then has a page for each team and day: a map of that run, then each job in order, with a Google Maps link for each job and for the whole run. Pole sizes are kept on that computer.
 
 Book anyone off (install crews, surveyors, build teams) from **Time off → Book someone off**, or tap the days next to a surveyor or team. Install crews booked off aren't given jobs on Orders.

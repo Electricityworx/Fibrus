@@ -42,6 +42,14 @@
       '<div class="ttd"><label>TTRO date<input type="date" data-tt="' + k + '" data-f="from" value="' + esc(t.from) + '"></label><label>To <span class="mute">(if more than one day)</span><input type="date" data-tt="' + k + '" data-f="to" value="' + esc(t.to) + '"' + (t.from ? ' min="' + esc(t.from) + '"' : '') + '></label></div>' +
       '<span class="pill" style="--pc:' + ttCol(r) + '">' + esc(ttWord(r)) + (ttWin(r) ? ', ' + esc(ttDates(ttWin(r))) : '') + '</span></div>';
   };
+  /* ---------- Permit or public, chosen for each task.
+     Shared with the team like the TTROs (task numbers and the choice only). */
+  const PMS = ['Permit', 'Public'];
+  const pmClean = o => { const out = {}; for (const [k, v] of Object.entries(o && typeof o === 'object' && !Array.isArray(o) ? o : {})) if (/^[\w-]{1,40}$/.test(k) && PMS.includes(v)) out[k] = v; return out; };
+  let PM = pmClean(LS.get('ew.permit', {}));
+  const savePM = () => { LS.set('ew.permit', PM); teamPush('permit'); };
+  if (window.APP) { APP.permit = () => PM; APP.setPermit = o => { PM = pmClean(o); LS.set('ew.permit', PM); if (BW.rows.length) render(true); }; }
+  const pmCell = r => '<select class="pmsel' + (PM[r.ist] ? '' : ' unset') + '" data-pm="' + esc(r.ist) + '" aria-label="Permit or public for ' + esc(r.ist) + '"><option value="">Choose</option>' + PMS.map(v => '<option' + (PM[r.ist] === v ? ' selected' : '') + '>' + v + '</option>').join('') + '</select>';
   const TEAMWORD = { Poling: 'Poles', Civils: 'Civils' };
   const byIst = k => BW.rows.find(r => r.ist === k.split('|')[0]);
   const partItems = (r, team) => r.items.filter(i => i.team === team);
@@ -185,7 +193,7 @@
         for (const s of r.stops) {
           const j = s.j, n = s.cont ? 0 : poleCount(j), sz = SIZES[j.r.ist] || [], civ = j.r.items.filter(i => i.team !== 'Poling'), x = M + 34, tw = R - x;
           const work = doc.wrap('Work: ' + itemsTxt(j.its), 10, tw), civL = civ.length ? doc.wrap('Civils also needed here: ' + itemsTxt(civ), 9, tw) : [];
-          const h = 18 + 15 + 13 + work.length * 13 + 4 + Math.ceil(n / 2) * 20 + civL.length * 12 + (TTRO_ON && TT[j.r.ist] ? 12 : 0) + 18 + 20 + 12;
+          const h = 18 + 15 + 13 + work.length * 13 + 4 + Math.ceil(n / 2) * 20 + civL.length * 12 + (TTRO_ON && TT[j.r.ist] ? 12 : 0) + (PM[j.r.ist] ? 12 : 0) + 18 + 20 + 12;
           if (y + h > PH - 50) { y = top('Poling job sheet', r.p.name); doc.text(M, y, longDay(r.iso) + ' (continued)', { size: 14, bold: true, color: INK }); y += 24; }
           doc.circle(M + 12, y + 8, 11, { fill: BLUE }); const nt = String(s.n); doc.text(M + 12 - doc.width(nt, 11, true) / 2, y + 3, nt, { size: 11, bold: true, color: '#ffffff' });
           doc.text(x, y, hhmm(roundTo5(s.arr)) + '    ' + j.r.ist + (s.cont ? '    (carrying on from the day before)' : ''), { size: 13, bold: true, color: INK });
@@ -202,7 +210,8 @@
           }
           if (n) y += 20;
           civL.forEach(l => { doc.text(x, y, l, { size: 9, color: MUTE }); y += 12; });
-        if (TTRO_ON && TT[j.r.ist]) { const w = ttWin(j.r); doc.text(x, y, 'TTRO: ' + ttWord(j.r).replace(/^TTRO /, '') + (w ? ', ' + ttDates(w) : ''), { size: 9, bold: true, color: '#9A6700' }); y += 12; }
+          if (PM[j.r.ist]) { doc.text(x, y, 'Permit/Public: ' + PM[j.r.ist], { size: 9, bold: true, color: INK }); y += 12; }
+          if (TTRO_ON && TT[j.r.ist]) { const w = ttWin(j.r); doc.text(x, y, 'TTRO: ' + ttWord(j.r).replace(/^TTRO /, '') + (w ? ', ' + ttDates(w) : ''), { size: 9, bold: true, color: '#9A6700' }); y += 12; }
           const ml = 'Open in Google Maps', mw = doc.text(x, y, ml, { size: 10, bold: true, color: BLUE, underline: true }); doc.link(x, y - 3, mw, 16, gmap(j.ll));
           doc.text(x + mw + 12, y + 1, f5(j.ll[0]) + ', ' + f5(j.ll[1]), { size: 9, color: MUTE }); y += 20;
           doc.text(x, y, 'Notes:', { size: 9, color: MUTE }); doc.line(x + 34, y + 9, R, y + 9, { w: 0.5, color: '#b9bccb' }); y += 20;
@@ -256,6 +265,9 @@
       if (show === 'noplan') return r.planState === 'noplan';
       if (show === 'late') return r.planState === 'late';
       if (show === 'ttro') return !!ttHold(r);
+      if (show === 'permit') return PM[r.ist] === 'Permit';
+      if (show === 'public') return PM[r.ist] === 'Public';
+      if (show === 'pmnone') return !PM[r.ist];
       return true;
     });
   }
@@ -291,6 +303,7 @@
       { k: 'ist', t: 'Task and work', c: 'wide', v: r => r.ist, h: r => '<b>' + esc(r.ist) + '</b><div class="wks">' + workTxt(r) + '</div>' },
       { k: 'addr', t: 'Customer and address', c: 'wide', v: r => r.town + r.street, h: r => '<b>' + esc(r.cust) + '</b><div class="sub">' + addr(r) + '</div>' },
       { k: 'plan', t: 'Planned in Dynamics', v: r => r.plan ? +r.plan : 9e15, h: planTxt },
+      { k: 'pm', t: 'Permit/Public', c: 'pmcell', v: r => PM[r.ist] || 'zz', h: pmCell },
       ...(TTRO_ON ? [{ k: 'ttro', t: 'TTRO', c: 'ttcell', v: r => ({ '': 9 }[ttWord(r)] ?? ['TTRO not submitted', 'TTRO rejected twice', 'TTRO rejected', 'TTRO resubmitted', 'TTRO pending', 'TTRO accepted'].indexOf(ttWord(r))), h: ttCell }] : []),
       { k: 'mine', t: 'Plan', c: 'plcell', v: r => { const w = ctl.where(r.ist + '|' + r.teams[0]); return w ? w.iso : 'z'; }, h: planCell }
     ], rows.map(r => Object.assign(r, { cls: 'st-' + r.state })), BW.st);
@@ -319,13 +332,17 @@
   $('#bwStats').addEventListener('click', e => { const b = e.target.closest('[data-show]'); if (!b) return; $('#bwShow').value = b.dataset.show; render(); $('#bwT').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   $('#bwCopy').addEventListener('click', () => {
     const rows = BW.view || [];
-    const t = [['Required by', 'Status', 'Planned', 'Task', 'Work', 'Customer', 'Address', 'Post code', ...(TTRO_ON ? ['TTRO'] : [])].join('\t'),
-      ...rows.map(r => [SH.fmt(r.req), STATE[r.state] + (leftTxt(r) ? ' (' + leftTxt(r) + ')' : ''), r.plan ? SH.fmt(r.plan) : 'Not planned', r.ist, r.items.map(i => (i.code ? i.code + ' ' : '') + i.what + (i.qty !== 1 ? ' x' + i.qty : '')).join('; '), r.cust, [r.num, r.street, r.town].filter(Boolean).join(' '), r.pc, ...(TTRO_ON ? [(ttWord(r) || 'Not needed') + (ttWin(r) ? ', ' + ttDates(ttWin(r)) : '')] : [])].join('\t'))].join('\n');
+    const t = [['Required by', 'Status', 'Planned', 'Task', 'Work', 'Customer', 'Address', 'Post code', 'Permit/Public', ...(TTRO_ON ? ['TTRO'] : [])].join('\t'),
+      ...rows.map(r => [SH.fmt(r.req), STATE[r.state] + (leftTxt(r) ? ' (' + leftTxt(r) + ')' : ''), r.plan ? SH.fmt(r.plan) : 'Not planned', r.ist, r.items.map(i => (i.code ? i.code + ' ' : '') + i.what + (i.qty !== 1 ? ' x' + i.qty : '')).join('; '), r.cust, [r.num, r.street, r.town].filter(Boolean).join(' '), r.pc, PM[r.ist] || '', ...(TTRO_ON ? [(ttWord(r) || 'Not needed') + (ttWin(r) ? ', ' + ttDates(ttWin(r)) : '')] : [])].join('\t'))].join('\n');
     copyText(t, 'Copied ' + rows.length + ' build work tasks');
   });
   // TTRO choices in the table
   if (TTRO_ON) { const o = document.createElement('option'); o.value = 'ttro'; o.textContent = 'Waiting on a TTRO'; $('#bwShow').append(o); }
+  // Permit/Public choices
+  [['permit', 'Permit'], ['public', 'Public'], ['pmnone', 'Permit/Public not chosen']].forEach(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; $('#bwShow').append(o); });
   $('#bwT').addEventListener('change', e => {
+    const p = e.target.closest('[data-pm]');
+    if (p) { const k = p.dataset.pm; if (PMS.includes(p.value)) PM[k] = p.value; else delete PM[k]; PM = pmClean(PM); savePM(); render(true); toast(k + ': ' + (PM[k] || 'Permit/Public cleared')); return; }
     const el = e.target.closest('[data-tt]'); if (!el) return;
     const k = el.dataset.tt, f = el.dataset.f;
     if (f === 'req') { if (el.checked) TT[k] = { req: true, s1: '', s2: '', from: '', to: '' }; else delete TT[k]; }
