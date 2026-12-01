@@ -35,7 +35,7 @@ const MiniMap = (() => {
     }
     function startLib() {
       I.mode = 'lib';
-      const m = new maplibregl.Map({ container: el, style: 'https://tiles.openfreemap.org/styles/positron', center: [-6.7, 54.62], zoom: 7, attributionControl: { compact: true }, fadeDuration: 0 });
+      const m = new maplibregl.Map({ container: el, style: 'https://tiles.openfreemap.org/styles/positron', center: [REGION.mid[1], REGION.mid[0]], zoom: 7, attributionControl: { compact: true }, fadeDuration: 0 });
       I.map = m;
       m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
       const to = setTimeout(() => { if (!I.ready) fallback(); }, 12000);
@@ -63,8 +63,8 @@ const MiniMap = (() => {
     function drawSvg() {
       const w = el.clientWidth || 800, h = el.clientHeight || 360;
       const g = I.pts.filter(p => isFinite(p.lat) && isFinite(p.lon));
-      let lat0 = 53.98, lat1 = 55.36, lon0 = -8.25, lon1 = -5.35;
-      const kx = Math.cos(54.65 * Math.PI / 180), s = Math.min((w - 40) / ((lon1 - lon0) * kx), (h - 40) / (lat1 - lat0));
+      const { lat0, lat1, lon0, lon1 } = REGION.bounds;
+      const kx = Math.cos((lat0 + lat1) / 2 * Math.PI / 180), s = Math.min((w - 40) / ((lon1 - lon0) * kx), (h - 40) / (lat1 - lat0));
       const ox = (w - (lon1 - lon0) * kx * s) / 2, oy = (h - (lat1 - lat0) * s) / 2;
       const P = (lat, lon) => [ox + (lon - lon0) * kx * s, oy + (lat1 - lat) * s];
       let o = '<svg viewBox="0 0 ' + w + ' ' + h + '" width="100%" height="100%" role="img" aria-label="Map of the jobs on this page">';

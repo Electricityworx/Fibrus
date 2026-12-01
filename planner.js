@@ -2,7 +2,7 @@
    Most urgent first (against the SLA or required date), grouped by area, within each person's day and limit.
    Distances are straight lines × 1.25 at 45 km/h, plus a few minutes to park: close enough to group jobs sensibly. */
 const PLAN_COL = ['#2E6FD8', '#D9480F', '#2B8A3E', '#9C36B5', '#C2255C', '#0B7285', '#9A6700', '#5F3DC4', '#495057', '#A61E4D'];
-const NI_MID = [54.64, -6.74]; // Cookstown: where a run starts if someone's home isn't set
+const NI_MID = REGION.mid; // where a run starts if someone's home isn't set (region.js)
 const gkm = (a, b) => { const t = Math.PI / 180, dl = (b[0] - a[0]) * t, dn = (b[1] - a[1]) * t, x = Math.sin(dl / 2) ** 2 + Math.cos(a[0] * t) * Math.cos(b[0] * t) * Math.sin(dn / 2) ** 2; return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(x))) * 1.25; };
 const dmin = k => k <= 0.05 ? 0 : k / 45 * 60 + 4;
 const hhmm = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(Math.round(m % 60)).padStart(2, '0');

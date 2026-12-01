@@ -1,6 +1,6 @@
 /* Job reallocator: data.js (loaded in order by index.html; all files share one global scope) */
 /* ---------- data ---------- */
-const COLS={wo:/^work order number$/i,when:/^booking time start/i,town:/^town/i,street:/^street/i,num:/^building number/i,pc:/^postal code/i,eng:/^assigned engineer$/i,lat:/^latitude$/i,lon:/^longitude$/i,feed:/^feed type/i,len:/^length/i,status:/^address status/i,inst:/^install type/i,zone:/^zone/i,reg:/^regarding/i,note:/(comment|note)/i,jtype:/(work\s*order\s*type|order\s*type|job\s*type|incident\s*type|^type\b|category|service\s*call)/i};
+const COLS={wo:/^work order number$/i,when:/^booking time start/i,town:/^town/i,street:/^street(\s*\(|\s*3$|$)/i,num:/^(building number|street 2$)/i,pc:/^postal code/i,eng:/^(assigned engineer|full name \(assigned engineer\)(\s*\(user\))?)$/i,lat:/^latitude$/i,lon:/^longitude$/i,feed:/^feed type/i,len:/^length/i,status:/^address status/i,inst:/^install type/i,zone:/^zone/i,reg:/^regarding/i,note:/(comment|note)/i,jtype:/(work\s*order\s*type|order\s*type|job\s*type|incident\s*type|^type\b|category|service\s*call)/i};
 let BOOK=null,J=[],ENG=[],DAYS=[],DAY=null,N=0,DM=null,FILE='',HASJT=false,OPT_MS=0;
 const kept=new Set(),MAN=new Map();let JB=null;
 const jobType=j=>/lead\s*in\s*complete/i.test(j.status)?'Internal':/no\s*lead\s*in/i.test(j.status)?'Full':/internal/i.test(j.inst)?'Internal':/full/i.test(j.inst)?'Full':'';
@@ -77,11 +77,11 @@ function parse(book){
    status:String(g(r,'status')||''),inst:String(g(r,'inst')||''),zone:title(String(g(r,'zone')||'').trim()),reg:String(g(r,'reg')||''),jtype:String(g(r,'jtype')||''),note:String(g(r,'note')||'').replace(/\s+/g,' ').trim()});
  }
  if(!jobs.length)throw new Error('No work orders found in the file.');
- HASJT=!!col.jtype;return {jobs,engCol:col.eng};
+ HASJT=!!col.jtype;return {jobs,engCol:col.eng,engHead:String(hdr.cells[col.eng]||'').trim()};
 }
 function hav(a,b,c,d){const R=Math.PI/180,x=Math.sin((c-a)*R/2)**2+Math.cos(a*R)*Math.cos(c*R)*Math.sin((d-b)*R/2)**2;return 12742*Math.asin(Math.sqrt(x))}
 /* water: loughs and sea inlets the road has to go round (simplified outlines, drawn slightly inside the shore) */
-const WATER=[
+const WATER=RG.water||[
  [[54.735,-6.46],[54.715,-6.40],[54.700,-6.31],[54.66,-6.32],[54.62,-6.35],[54.57,-6.36],[54.53,-6.38],[54.51,-6.41],[54.495,-6.48],[54.505,-6.55],[54.54,-6.59],[54.58,-6.575],[54.62,-6.55],[54.66,-6.545],[54.70,-6.515],[54.725,-6.49]],
  [[54.37,-7.665],[54.42,-7.68],[54.47,-7.70],[54.505,-7.73],[54.505,-7.85],[54.495,-7.95],[54.48,-8.04],[54.47,-8.04],[54.46,-7.96],[54.45,-7.88],[54.43,-7.80],[54.395,-7.72],[54.37,-7.68]],
  [[54.57,-5.69],[54.55,-5.62],[54.52,-5.575],[54.48,-5.555],[54.43,-5.565],[54.395,-5.57],[54.39,-5.585],[54.40,-5.63],[54.44,-5.645],[54.49,-5.65],[54.52,-5.675],[54.545,-5.70]],

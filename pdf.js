@@ -84,7 +84,7 @@ const PDFMAP = (() => {
       box = document.createElement('div'); box.setAttribute('aria-hidden', 'true');
       box.style.cssText = 'position:fixed;left:-4000px;top:0;width:1000px;height:600px;pointer-events:none';
       document.body.append(box);
-      const m = new maplibregl.Map({ container: box, style: 'https://tiles.openfreemap.org/styles/positron', interactive: false, preserveDrawingBuffer: true, attributionControl: false, fadeDuration: 0, pixelRatio: 1.6, center: [-6.7, 54.6], zoom: 7 });
+      const m = new maplibregl.Map({ container: box, style: 'https://tiles.openfreemap.org/styles/positron', interactive: false, preserveDrawingBuffer: true, attributionControl: false, fadeDuration: 0, pixelRatio: 1.6, center: [REGION.mid[1], REGION.mid[0]], zoom: 7 });
       await wait(new Promise(res => m.once('load', res)), 15000); // a tile that fails to load doesn't stop the picture
       M = m; return M;
     } catch (e) { dead = true; stop(); return null; }

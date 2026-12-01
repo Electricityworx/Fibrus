@@ -3,13 +3,17 @@
 async function load(f){
  $('#dropT').textContent='Reading '+f.name+'…';$('#dropS').textContent='';
  try{
-  const book=await loadXlsx(await f.arrayBuffer());const {jobs,engCol}=parse(book);
-  BOOK={...book,engCol};FILE=f.name;J=jobs;N=J.length;kept.clear();MAN.clear();JB=null;
+  const book=await loadXlsx(await f.arrayBuffer());const {jobs,engCol,engHead}=parse(book);
+  BOOK={...book,engCol};
+  // The engineer's name from their user record can't be imported back into Dynamics: say so before they plan.
+  {const n=$('#dlNote');if(/\(user\)\s*$/i.test(engHead)){n.hidden=false;n.textContent='This export\'s engineer column ("'+engHead+'") comes from each engineer\'s user record, so Dynamics won\'t take changes to it on import. To download changes for Dynamics, add the Assigned Engineer column to the view and export again. Until then, use "Copy the list of moves".'}else if(/engineer column/.test(n.textContent))n.hidden=true}FILE=f.name;J=jobs;N=J.length;kept.clear();MAN.clear();JB=null;
   DM=new Float64Array(N*N).fill(NaN);
   const names=[...new Set(J.map(j=>j.eng).filter(Boolean))];let added=0;
   for(const n of names)if(!CR[n]){CR[n]=newCrew(n);added++}saveCR();
   J.forEach(j=>{if(j.zone&&!/stratum|acorn/i.test(j.zone)&&!(j.zone in ZMAP))ZMAP[j.zone]='Either'});saveZ();
-  DAYS=[...new Set(J.map(j=>j.day))].sort((a,b)=>a-b);DAY=DAYS[0];M.sel=null;M.hi=null;flagJobs();storeBooked();renderTrends();
+  DAYS=[...new Set(J.map(j=>j.day))].sort((a,b)=>a-b);
+  // open on the next day after today (or today), not an old booking still sitting in the export
+  {const n=new Date(),td=Math.round((Date.UTC(n.getFullYear(),n.getMonth(),n.getDate())-Date.UTC(1899,11,30))/864e5);DAY=DAYS.find(d=>d>td)??DAYS.find(d=>d>=td)??DAYS[DAYS.length-1]}M.sel=null;M.hi=null;flagJobs();storeBooked();renderTrends();
   $('#out').hidden=false;
   const noXY=J.filter(j=>!j.hasXY).length,gone=names.filter(n=>CR[n].removed);
   $('#dropT').textContent=f.name;const nSvc=J.filter(isSvc).length;$('#dropS').textContent=J.length+' jobs'+(nSvc?' ('+nSvc+' service call'+(nSvc>1?'s':'')+')':'')+', '+names.length+' crews'+(added?' ('+added+' new, added to your crew list)':'')+(gone.length?' · '+gone.join(', ')+' removed from the list, so their jobs are shared out':'')+(noXY?' · '+noXY+' without a location (left as they are)':'')+'.';
@@ -37,7 +41,7 @@ window.APP={
  notes:()=>Object.assign({},NOTES),
  setCrews(o){CR=sanitizeCrews(o||{});LS.set('jr.crews.v2',CR)},
  setSettings(o){for(const k of Object.keys(DEF))if(!LOCAL_ONLY.includes(k)&&o&&k in o)S[k]=o[k];LS.set('jr.settings',S);fillRules()},
- setZones(o){for(const k of Object.keys(ZMAP))delete ZMAP[k];Object.assign(ZMAP,{Green:'Acorn',White:'Stratum',Grey:'Stratum'});for(const [k,v] of Object.entries(o||{}))if(['Either','Stratum','Acorn'].includes(v))ZMAP[k]=v;LS.set('jr.zones.v2',ZMAP)},
+ setZones(o){for(const k of Object.keys(ZMAP))delete ZMAP[k];Object.assign(ZMAP,ZDEF);for(const [k,v] of Object.entries(o||{}))if(['Either','Stratum','Acorn'].includes(v))ZMAP[k]=v;LS.set('jr.zones.v2',ZMAP)},
  setNotes(o){NOTES=Object.assign({},o||{});LS.set('jr.notes',NOTES);renderNotesBan();if($('#ndlg').open)renderNotes()},
  refresh(){if(BOOK)rerun();else{renderCrews();renderZones()}},
  toast

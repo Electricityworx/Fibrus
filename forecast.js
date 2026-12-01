@@ -1,10 +1,11 @@
 /* Install forecast and Time off pages. Both read the Install forecast workbook:
-   - the NI sheet: crews, skills, home towns and a day-by-day rota (1 = working, red = off, GB, closed, training...)
-   - NI FORECASTING and OVERVIEW: Fibrus's monthly volumes and the delivery plan.
+   - the crew rota (the NI sheet, or the GB sheets for each month): crews and a day-by-day rota
+     (1 = working, 0.5 = half day, red or OFF = off, GB, NI, ENG, closed, training or course...)
+   - the FORECASTING sheet and OVERVIEW: Fibrus's monthly volumes and the delivery plan (region.js says which).
    The rota holds staff names only, so it's kept on this computer to have both pages ready next time. */
 (() => {
-  const CODES = { W: 'Working', H: 'Half day', O: 'Off', G: 'In GB', E: 'England', C: 'Closed', T: 'Training', A: 'Add-ons', N: 'Note', '.': 'Not on the rota', _: 'Weekend' };
-  const AWAY = new Set(['O', 'G', 'E', 'C', 'T']); // not available for NI installs
+  const CODES = { W: 'Working', H: 'Half day', O: 'Off', G: 'In GB', I: 'In NI', E: 'England', C: 'Closed', T: 'Training', A: 'Add-ons', N: 'Note', '.': 'Not on the rota', _: 'Weekend' };
+  const AWAY = new Set(['O', 'G', 'I', 'E', 'C', 'T']); // not available for installs here
   let FC = LS.get('ew.fc', null);
   const opt = Object.assign({ rate: 4, month: '' }, LS.get('ew.fcopt', {}));
   const saveOpt = () => LS.set('ew.fcopt', opt);
@@ -18,53 +19,88 @@
     const t = String(v || '').trim().toLowerCase().replace(/[^a-z]/g, ''); const m = MONTHS.findIndex(x => t.startsWith(x)); return m < 0 ? null : mkey(nearYear(m), m);
   };
 
+  const RG = typeof REGION !== 'undefined' ? REGION : {};
+  const codeOf = t => /^gb\b/.test(t) ? 'G' : /^ni\b/.test(t) ? 'I' : /^eng/.test(t) ? 'E' : /closed/.test(t) ? 'C' : /train|course/.test(t) ? 'T' : /^off|holiday|^hol\b|sick|annual leave|^al$/.test(t) ? 'O' : /add ?on/.test(t) ? 'A' : /work/.test(t) ? 'W' : 'N';
+  const normName = s => String(s || '').toLowerCase().replace(/[^a-z]/g, '');
+  // "Joshua Chester - new team starts 16.11.26" → "Joshua Chester"; the rest is kept as a note
+  const cleanName = s => { s = String(s).trim(); const t = s.split(/\s+[-\u2013]\s*|\s*\(|\//)[0].replace(/\s+(start|starts|new|working|arriving|training|on)\b.*$/i, '').trim(); return t || s; };
+  // Reads the crew rota. NI has one sheet (crew label, name, skills, type, home, then a column a day);
+  // GB has a sheet a month (name, crew label, then a column a day). Crews are matched across sheets by name.
   async function parse(buf) {
     const bk = await openBook(buf);
-    const niS = bk.sheets.find(s => /^ni$/i.test(s.name.trim()));
-    if (!niS) throw new Error('Couldn\'t find the NI sheet in that workbook.');
-    const ws = await bk.read(niS.name);
-    const dc = [];
-    for (let c = 1; c <= ws.maxC; c++) { const v = ws.val(1, c); if (typeof v === 'number' && v > 40000 && v < 60000) dc.push({ c, iso: SH.iso(SH.dayOnly(SH.serial(v, bk.d1904))) }); }
-    if (!dc.length) throw new Error('The NI sheet has no dates along the top row.');
-    let skillsC = -1, homeC = -1;
-    for (let c = 1; c < dc[0].c; c++) { const t = String(ws.val(1, c) || '').toLowerCase(); if (/skill/.test(t)) skillsC = c; if (/home/.test(t)) homeC = c; }
-    const nameC = skillsC > 1 ? skillsC - 1 : 2, typeC = skillsC > 0 && skillsC + 1 < dc[0].c && skillsC + 1 !== homeC ? skillsC + 1 : -1;
-    const crews = [], bookings = {}, notes = {};
-    let prev = null;
-    for (let r = 2; r <= ws.maxR; r++) {
-      const name = String(ws.val(r, nameC) ?? '').trim(), label = String(ws.val(r, 1) ?? '').trim();
-      if (!name && !label) { prev = null; continue; }
-      if (/^bookings$/i.test(name)) { dc.forEach(d => { const v = ws.val(r, d.c); if (typeof v === 'number') bookings[d.iso] = v; }); continue; }
-      if (/total|@|per crew/i.test(name)) continue;
-      if (!name) continue;
-      let days = '', nums = 0;
-      for (const d of dc) {
-        const v = ws.val(r, d.c), f = ws.fill(r, d.c), wk = !SH.isWork(SH.fromIso(d.iso)) && [0, 6].includes(SH.fromIso(d.iso).getUTCDay());
-        let k;
-        if (typeof v === 'number') { k = v >= 1 ? 'W' : v > 0 ? 'H' : (wk ? '_' : '.'); if (v > 0) nums++; }
-        else if (typeof v === 'string') {
-          const t = v.trim().toLowerCase();
-          k = /^gb/.test(t) ? 'G' : /^eng/.test(t) ? 'E' : /closed/.test(t) ? 'C' : /train/.test(t) ? 'T' : /add ?on/.test(t) ? 'A' : /work/.test(t) ? 'W' : 'N';
-          if (k === 'N') notes[crews.length + '|' + d.iso] = v.trim();
-          if (k === 'W' || k === 'A') nums++;
-        } else k = f === 'FFFF0000' ? 'O' : wk ? '_' : '.';
-        days += k;
-      }
-      // The row under a crew is its mate. If the mate has days of their own, they went out on their own those days.
-      const mateRow = !label && prev && !prev.mate && !prev.partOf;
-      if (mateRow) { prev.mate = name; if (!nums) continue; }
-      if (!label && !nums) continue;
-      const skills = skillsC > 0 ? String(ws.val(r, skillsC) || '').trim() : '';
-      const c = { label: /^gone$/i.test(label) ? '' : label, gone: /^gone$/i.test(label) || !!(mateRow && prev.gone), name, mate: '', partOf: mateRow ? (prev.label || prev.name) : '', skills, type: typeC > 0 ? String(ws.val(r, typeC) || '').trim() : '', home: homeC > 0 ? String(ws.val(r, homeC) || '').trim() : '', pp: /p\s*&\s*p|add ?on/i.test(skills), days };
-      crews.push(c); if (!mateRow) prev = c;
+    const rotaRe = RG.rota || /^ni$/i, sheets = bk.sheets.filter(s => rotaRe.test(s.name.trim()));
+    if (!sheets.length) throw new Error('Couldn\'t find the ' + (RG.short || 'NI') + ' crew rota in that workbook.');
+    const crews = [], byName = new Map(), bookings = {}, dates = new Set();
+    // read the sheets oldest first, so the latest month has the last word on crew labels
+    const read = [];
+    for (const sh of sheets) {
+      const ws = await bk.read(sh.name), dc = [];
+      for (let c = 1; c <= ws.maxC; c++) { const v = ws.val(1, c); if (typeof v === 'number' && v > 40000 && v < 60000) dc.push({ c, iso: SH.iso(SH.dayOnly(SH.serial(v, bk.d1904))) }); }
+      if (dc.length) read.push({ ws, dc });
     }
+    read.sort((a, b) => a.dc[0].iso.localeCompare(b.dc[0].iso));
+    for (const { ws, dc } of read) {
+      dc.forEach(d => dates.add(d.iso));
+      let skillsC = -1, homeC = -1;
+      for (let c = 1; c < dc[0].c; c++) { const t = String(ws.val(1, c) || '').toLowerCase(); if (/skill/.test(t)) skillsC = c; if (/home/.test(t)) homeC = c; }
+      // which column has the crew labels ("crew 3") and which has the names
+      const cnt = {}; for (let c = 1; c < dc[0].c; c++) { cnt[c] = { crew: 0, txt: 0 }; for (let r = 2; r <= Math.min(ws.maxR, 80); r++) { const v = ws.val(r, c); if (typeof v !== 'string' || !v.trim()) continue; if (/^(crew\s*\d+|gone)\s*$/i.test(v.trim())) cnt[c].crew++; else if (/[a-z]{2,}/i.test(v)) cnt[c].txt++; } }
+      let labelC = 1; for (const c in cnt) if (cnt[c].crew > cnt[labelC].crew) labelC = +c;
+      let nameC = skillsC > 1 ? skillsC - 1 : -1;
+      if (nameC < 0) { for (let c = 1; c < Math.min(dc[0].c, 4); c++) if (c !== labelC && (nameC < 0 || cnt[c].txt > cnt[nameC].txt)) nameC = c; }
+      const typeC = skillsC > 0 && skillsC + 1 < dc[0].c && skillsC + 1 !== homeC ? skillsC + 1 : -1;
+      let prev = null;
+      for (let r = 2; r <= ws.maxR; r++) {
+        const name = String(ws.val(r, nameC) ?? '').trim(), label = String(ws.val(r, labelC) ?? '').trim();
+        if (!name && !label) { prev = null; continue; }
+        if (/^bookings/i.test(name) || /^bookings/i.test(label)) { dc.forEach(d => { const v = ws.val(r, d.c); if (typeof v === 'number') bookings[d.iso] = v; }); break; } // the crews end here
+        if (/total|@|per crew/i.test(name)) break;
+        if (!name) continue;
+        const map = {}, notes = {}; let nums = 0;
+        for (const d of dc) {
+          const v = ws.val(r, d.c), f = ws.fill(r, d.c), x = SH.fromIso(d.iso), wk = !SH.isWork(x) && [0, 6].includes(x.getUTCDay());
+          let k;
+          if (typeof v === 'number') { k = v >= 1 ? 'W' : v > 0 ? 'H' : (wk ? '_' : '.'); if (v > 0) nums++; }
+          else if (typeof v === 'string' && v.trim()) { k = codeOf(v.trim().toLowerCase()); if (k === 'N') notes[d.iso] = v.trim(); if (k === 'W' || k === 'A') nums++; }
+          else k = f === 'FFFF0000' ? 'O' : wk ? '_' : '.';
+          map[d.iso] = k;
+        }
+        // The row under a crew is its mate. If the mate has days of their own, they went out on their own those days.
+        const mateRow = !label && prev && !prev.mate && !prev.partOf;
+        if (mateRow) { prev.mate = name; if (!nums) continue; }
+        if (!label && !nums) continue;
+        const skills = skillsC > 0 ? String(ws.val(r, skillsC) || '').trim() : '';
+        const nm = cleanName(name), key = normName(nm.split(/\s+/).slice(0, 2).join(' ')) + (mateRow ? '|mate' : '');
+        let c = byName.get(key);
+        if (!c) { c = { label: '', gone: false, name: nm, note: '', mate: '', partOf: '', skills: '', type: '', home: '', pp: false, map: {}, notes: {} }; byName.set(key, c); crews.push(c); }
+        if (nm !== name) c.note = name;
+        // later sheets fill in and update what earlier ones said
+        Object.assign(c.map, map); Object.assign(c.notes, notes);
+        if (label) { c.label = /^gone$/i.test(label) ? '' : label; c.gone = /^gone$/i.test(label); }
+        if (mateRow) { c.partOf = prev.label || prev.name; c.gone = c.gone || prev.gone; }
+        if (skills) { c.skills = skills; c.pp = /p\s*&\s*p|add ?on/i.test(skills); }
+        if (typeC > 0 && ws.val(r, typeC)) c.type = String(ws.val(r, typeC)).trim();
+        if (homeC > 0 && ws.val(r, homeC)) c.home = String(ws.val(r, homeC)).trim();
+        if (/p\s*&\s*p|add ?on/i.test(name)) c.pp = true;
+        if (!mateRow) prev = c;
+      }
+    }
+    const ds = [...dates].sort();
+    if (!ds.length) throw new Error('The ' + (RG.short || 'NI') + ' crew rota has no dates along the top row.');
+    const notes = {};
+    crews.forEach((c, ci) => {
+      c.days = ds.map(d => c.map[d] || (!SH.isWork(SH.fromIso(d)) && [0, 6].includes(SH.fromIso(d).getUTCDay()) ? '_' : '.')).join('');
+      for (const d in c.notes) notes[ci + '|' + d] = c.notes[d];
+      delete c.map; delete c.notes;
+    });
+    const dc = ds.map(iso => ({ iso }));
     // Fibrus's monthly forecast (NI FORECASTING) and the delivery plan (OVERVIEW)
     const fc = {};
     const put = (k, f, v) => { if (!k || typeof v !== 'number') return; (fc[k] = fc[k] || {})[f] = v; };
-    const fs = bk.sheets.find(s => /ni\s*forecast/i.test(s.name));
+    const fs = bk.sheets.find(s => (RG.fcSheet || /ni\s*forecast/i).test(s.name));
     if (fs) {
       const w = await bk.read(fs.name);
-      for (let r = 1; r <= Math.min(w.maxR, 12); r++) for (let c = 1; c <= 4; c++) if (/^ew\s*ni$/i.test(String(w.val(r, c) || '').trim())) {
+      for (let r = 1; r <= Math.min(w.maxR, 12); r++) for (let c = 1; c <= 4; c++) if ((RG.fcRow || /^ew\s*ni$/i).test(String(w.val(r, c) || '').trim())) {
         for (let k = c + 1; k <= w.maxC; k++) put(labelKey(w.val(1, k)), 'fibrus', w.val(r, k));
       }
     }
@@ -78,8 +114,8 @@
         if (months.length >= 3) { heads = months; block = a; continue; }
         if (!heads) continue;
         const row = f => heads.forEach(([c, k]) => put(k, f, w.val(r, c)));
-        if (/fibrus forecast/.test(block) && /^ni volumes/.test(a)) row('fibrus2');
-        if (/delivery plan ni/.test(block)) { if (/volumes/.test(a)) row('plan'); else if (/working days/.test(a)) row('workdays'); else if (/^crews/.test(a)) row('crews'); }
+        if (/fibrus forecast/.test(block) && (RG.ovFibrus || /^ni volumes/).test(a)) row('fibrus2');
+        if ((RG.ovPlan || /delivery plan ni/).test(block)) { if (/volumes/.test(a)) row('plan'); else if (/working days/.test(a)) row('workdays'); else if (/^crews/.test(a)) row('crews'); }
       }
     }
     for (const k in fc) if (fc[k].fibrus == null && fc[k].fibrus2 != null) fc[k].fibrus = fc[k].fibrus2;
@@ -149,7 +185,7 @@
       mk.map(k => {
         const x = FC.forecast[k] || {}, ds = FC.dates.filter(d => d.startsWith(k) && SH.isWork(SH.fromIso(d)));
         const c = ds.length ? ds.reduce((s, d) => s + dayStats(d).ins * rate, 0) : null, g = c != null && x.fibrus != null ? c - x.fibrus : null;
-        return '<tr' + (k === M ? ' class="today"' : '') + '><td><button type="button" class="linkb" data-m="' + k + '">' + esc(mLabel(k)) + '</button></td><td class="n">' + (x.fibrus != null ? fmtN(x.fibrus) : '–') + '</td><td class="n">' + (x.plan != null ? fmtN(x.plan) : '–') + '</td><td class="n">' + (x.workdays ?? '–') + '</td><td class="n">' + (x.crews ?? '–') + '</td><td class="n">' + (c != null ? fmtN(c) : '<span class="mute">not on the rota</span>') + '</td><td class="n">' + (g == null ? '–' : g < 0 ? '<span class="warn">' + fmtN(g) + '</span>' : '+' + fmtN(g)) + '</td></tr>';
+        return '<tr' + (k === M ? ' class="today"' : '') + '><td><button type="button" class="linkb" data-m="' + k + '">' + esc(mLabel(k)) + '</button></td><td class="n">' + (x.fibrus != null ? fmtN(x.fibrus) : '–') + '</td><td class="n">' + (x.plan != null ? fmtN(x.plan) : '–') + '</td><td class="n">' + (x.workdays ?? '–') + '</td><td class="n">' + (x.crews != null ? Math.round(x.crews * 10) / 10 : '–') + '</td><td class="n">' + (c != null ? fmtN(c) : '<span class="mute">not on the rota</span>') + '</td><td class="n">' + (g == null ? '–' : g < 0 ? '<span class="warn">' + fmtN(g) + '</span>' : '+' + fmtN(g)) + '</td></tr>';
       }).join('') + '</tbody>';
   }
 
@@ -184,7 +220,7 @@
   const normN = s => String(s || '').toLowerCase().replace(/'/g, '').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
   const lev = (a, b) => { const m = a.length, n = b.length, d = Array.from({ length: m + 1 }, (_, i) => [i]); for (let j = 1; j <= n; j++) d[0][j] = j; for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[m][n]; };
   function guess(name) {
-    const t = normN(name).split(' '); if (!t[0]) return '';
+    const t = normN(String(name).split(/\s+[-\u2013]\s*|\s*\(|\//)[0]).split(' '); if (!t[0]) return ''; // "Joshua Chester - new start" → Joshua Chester
     const fi = t[0], sf = t[t.length - 1]; let best = '', bs = 1e9;
     for (const c of Object.keys(CR)) {
       if (CR[c].removed) continue;
@@ -216,7 +252,7 @@
     FC.dates.forEach((d, i) => {
       const k = c.days[i];
       if (d < T || !AWAY.has(k)) { cur = null; return; }
-      const why = k === 'O' ? 'Off' : k === 'G' ? 'In GB' : k === 'E' ? 'In England' : k === 'T' ? 'Training' : 'Closed';
+      const why = k === 'O' ? 'Off' : k === 'G' ? 'In GB' : k === 'I' ? 'In NI' : k === 'E' ? 'In England' : k === 'T' ? 'Training' : 'Closed';
       if (cur && cur.why === why && SH.iso(SH.addDays(SH.fromIso(cur.to), 1)) === d) cur.to = d;
       else { cur = { from: d, to: d, why, src: 'forecast' }; out.push(cur); }
     });
@@ -236,12 +272,14 @@
     const hand = typeof bookedOff === 'function' ? bookedOff() : [];
     for (let i = 0; i < 12; i++) { const d = SH.addDays(mon, i); if (!SH.isWork(d)) continue; const iso = SH.iso(d); if (dayIdx(iso) < 0) continue; wk.push([iso, dayStats(iso).away.concat(hand.filter(x => x.r.from <= iso && iso <= x.r.to).map(x => [{ name: x.name + (x.kind === 'p' ? ' (' + x.role.toLowerCase() + ')' : '') }, 'O']))]); }
     const todayAway = (wk.find(w => w[0] === T) || [T, []])[1];
-    $('#toStats').innerHTML = [['', crews.filter(c => c.label && !c.partOf).length, 'crews on the rota'], [todayAway.length ? 'hot' : '', todayAway.length, 'not available today'], ['', wk.filter(w => w[0] > T).reduce((s, w) => s + w[1].length, 0), 'crew-days away in the next two weeks']]
+    const mDates = FC.dates.filter(d => d.startsWith(M)), activeIn = c => mDates.some(d => !'._'.includes(c.days[dayIdx(d)]));
+    $('#toStats').innerHTML = [['', crews.filter(c => c.label && !c.partOf && activeIn(c)).length, 'crews on the rota in ' + mLabel(M).replace(/ \d{4}$/, '')], [todayAway.length ? 'hot' : '', todayAway.length, 'not available today'], ['', wk.filter(w => w[0] > T).reduce((s, w) => s + w[1].length, 0), 'crew-days away in the next two weeks']]
       .map(([h, v, l]) => '<div class="ph-stat' + (h ? ' hot' : '') + '"><b>' + v + '</b><span>' + l + '</span></div>').join('');
-    $('#toLede').textContent = 'Who\'s working, off, in GB or training each day, from the NI sheet of ' + FC.file + '.';
+    $('#toLede').textContent = 'Who\'s working, off, away or training each day, from the ' + (RG.short || 'NI') + ' crew rota in ' + FC.file + '.';
     $('#toWeek').innerHTML = '<h2 class="pb-h">This week and next</h2><div class="to-days">' + wk.map(([iso, a0]) => { const x = awayList(a0), a = x.rest; return '<div class="wkd' + (iso === T ? ' now' : '') + (iso < T ? ' past' : '') + '"><b>' + esc(SH.fmt(SH.fromIso(iso))) + '</b>' + (x.shut ? '<p><span class="tc kC">Closed</span></p>' : '') + (a.length ? '<ul>' + a.map(([c, k]) => '<li><span class="tc k' + k + '">' + esc(CODES[k]) + '</span> ' + esc(c.name) + '</li>').join('') + '</ul>' : x.shut ? '' : '<p class="mute">Everyone on</p>') + '</div>'; }).join('') + '</div>';
-        const short = { W: '', H: '½', O: 'Off', G: 'GB', E: 'Eng', C: 'Shut', T: 'Trn', A: 'AO', N: '•', '.': '', _: '' };
-    $('#toLegend').innerHTML = ['W', 'H', 'O', 'G', 'E', 'T', 'C', 'A', '.'].map(k => '<span><i class="tc k' + (k === '.' ? 'blank' : k) + '">' + short[k] + '</i>' + CODES[k] + '</span>').join('');
+        const short = { W: '', H: '½', O: 'Off', G: 'GB', I: 'NI', E: 'Eng', C: 'Shut', T: 'Trn', A: 'AO', N: '•', '.': '', _: '' };
+    const used = new Set(FC.crews.map(c => c.days).join(''));
+    $('#toLegend').innerHTML = ['W', 'H', 'O', 'G', 'I', 'E', 'T', 'C', 'A', 'N', '.'].filter(k => used.has(k) || 'WHO.'.includes(k)).map(k => '<span><i class="tc k' + (k === '.' ? 'blank' : k) + '">' + short[k] + '</i>' + CODES[k] + '</span>').join('');
     const ds = FC.dates.filter(d => d.startsWith(M));
     const busy = c => ds.some(d => !'._C'.includes(c.days[dayIdx(d)]));
     $('#toGrid').innerHTML = '<thead><tr><th class="who">Crew</th>' + ds.map(d => { const x = SH.fromIso(d); return '<th class="' + (SH.isWork(x) ? '' : 'we') + (d === T ? ' now' : '') + '"><span>' + x.toLocaleDateString('en-GB', { weekday: 'narrow', timeZone: 'UTC' }) + '</span>' + x.getUTCDate() + '</th>'; }).join('') + '</tr></thead><tbody>' +

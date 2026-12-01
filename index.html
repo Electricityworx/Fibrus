@@ -338,7 +338,7 @@
    </div>
    <div class="ph-load">
     <label class="btn pri filebtn">Load the install forecast sheet<input type="file" id="fcFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label>
-    <p class="ph-file" id="fcFileS">The Install forecast workbook. Its NI sheet also fills in Time off.</p>
+    <p class="ph-file" id="fcFileS">The Install forecast workbook. Its crew rota also fills in Time off.</p>
    </div>
   </div>
   <div class="ph-stats" id="fcStats" hidden></div>
@@ -365,7 +365,7 @@
   <div class="ph-in">
    <div class="ph-copy">
     <h1>Time off</h1>
-    <p class="ph-lede" id="toLede">Who's working, off, in GB or training each day, from the NI sheet of the install forecast.</p>
+    <p class="ph-lede" id="toLede">Who's working, off, away or training each day, from the crew rota in the install forecast.</p>
    </div>
    <div class="ph-load">
     <label class="btn pri filebtn">Load the install forecast sheet<input type="file" id="toFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label>
@@ -493,6 +493,7 @@
 <div id="toast" role="status"></div>
 <div id="busy" role="status" hidden>Finding the most efficient runs… this takes a few seconds.</div>
 
+<script src="region.js"></script>
 <script src="core.js"></script>
 <script src="xlsx.js"></script>
 <script src="data.js"></script>

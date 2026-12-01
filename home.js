@@ -68,7 +68,7 @@ links.forEach(a=>{const t=document.querySelector(a.getAttribute('href'));if(t)io
 
 /* ---------- the fibre map ---------- */
 let W=0,Hh=0,DPR=1,scene=null,parts=[],raf=0,running=false,last=0;
-const BB={lon0:-8.25,lon1:-5.35,lat0:53.98,lat1:55.36},KX=Math.cos(54.65*Math.PI/180);
+const BB=(typeof REGION!=='undefined'&&REGION.bounds)||{lon0:-8.25,lon1:-5.35,lat0:53.98,lat1:55.36},KX=Math.cos((BB.lat0+BB.lat1)/2*Math.PI/180);
 function proj(lat,lon){
   const wide=W>980,areaX=wide?W*0.5:0,areaW=wide?W*0.47:W,areaY=Hh*0.06,areaH=Hh*(wide?0.84:0.9);
   const sx=areaW/((BB.lon1-BB.lon0)*KX),sy=areaH/(BB.lat1-BB.lat0),k=Math.min(sx,sy);

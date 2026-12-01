@@ -60,7 +60,7 @@ function loadBg(){
  }catch(e){bgFail()}};
  document.head.append(sc);
 }
-const TOWNS=[['Belfast',54.597,-5.930,1],['Derry',54.997,-7.309,1],['Newry',54.176,-6.338,1],['Armagh',54.348,-6.654,1],['Enniskillen',54.344,-7.632,1],['Omagh',54.600,-7.300,1],['Coleraine',55.133,-6.669,1],['Ballymena',54.864,-6.278,1],['Dungannon',54.503,-6.767,1],
+const TOWNS=RG.towns||[['Belfast',54.597,-5.930,1],['Derry',54.997,-7.309,1],['Newry',54.176,-6.338,1],['Armagh',54.348,-6.654,1],['Enniskillen',54.344,-7.632,1],['Omagh',54.600,-7.300,1],['Coleraine',55.133,-6.669,1],['Ballymena',54.864,-6.278,1],['Dungannon',54.503,-6.767,1],
  ['Portadown',54.423,-6.444,2],['Lisburn',54.516,-6.058,2],['Bangor',54.660,-5.668,2],['Newtownards',54.592,-5.692,2],['Downpatrick',54.328,-5.716,2],['Cookstown',54.643,-6.746,2],['Magherafelt',54.756,-6.608,2],['Strabane',54.827,-7.463,2],['Larne',54.858,-5.823,2],['Ballymoney',55.071,-6.508,2],['Antrim',54.716,-6.217,2],['Banbridge',54.349,-6.270,2],['Newcastle',54.217,-5.888,2],['Kilkeel',54.061,-5.998,2],['Limavady',55.052,-6.950,2],['Ballycastle',55.205,-6.242,2],['Carrickfergus',54.716,-5.806,2],['Dundalk',54.002,-6.405,2],['Letterkenny',54.950,-7.734,2],['Monaghan',54.249,-6.968,2],
  ['Lurgan',54.461,-6.335,3],['Portrush',55.205,-6.652,3],['Irvinestown',54.473,-7.632,3],['Crossmaglen',54.075,-6.609,3],['Warrenpoint',54.100,-6.250,3],['Maghera',54.844,-6.672,3],['Ballyclare',54.751,-6.000,3],['Holywood',54.638,-5.840,3],['Comber',54.549,-5.745,3],['Lisnaskea',54.250,-7.443,3],['Castlederg',54.708,-7.596,3],['Dromore',54.415,-6.149,3]];
 function townLabels(){

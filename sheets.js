@@ -14,8 +14,7 @@ SH.fmt = (d, o) => d ? d.toLocaleDateString('en-GB', Object.assign({ weekday: 's
 SH.addDays = (d, n) => new Date(d.getTime() + n * 864e5);
 
 // Northern Ireland bank holidays (gov.uk), used when counting working days.
-SH.BH = new Set(['2026-01-01', '2026-03-17', '2026-04-03', '2026-04-06', '2026-05-04', '2026-05-25', '2026-07-13', '2026-08-31', '2026-12-25', '2026-12-28',
-  '2027-01-01', '2027-03-17', '2027-03-26', '2027-03-29', '2027-05-03', '2027-05-31', '2027-07-12', '2027-08-30', '2027-12-27', '2027-12-28']);
+SH.BH = new Set((typeof REGION !== 'undefined' && REGION.bh) || []); // the region's bank holidays (region.js)
 SH.isWork = d => { const w = d.getUTCDay(); return w > 0 && w < 6 && !SH.BH.has(SH.iso(d)); };
 SH.addWork = (d, n) => { let x = d, k = 0; while (k < n) { x = SH.addDays(x, 1); if (SH.isWork(x)) k++; } return x; };
 // Working days from a to b: 0 if the same day, negative if b is before a.

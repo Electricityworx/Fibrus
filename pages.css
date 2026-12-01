@@ -133,7 +133,7 @@ button.ph-stat:disabled:hover span{text-decoration:none;color:rgba(255,255,255,.
 .tc.kW{background:light-dark(#CFEAE6,#1E4B47)}
 .tc.kH{background:light-dark(#E6F4F2,#173633);color:light-dark(#1E5C55,#9fe0dc)}
 .tc.kO{background:light-dark(#F2B8B3,#6B1F1A);color:light-dark(#7A1810,#ffd1cc)}
-.tc.kG{background:light-dark(#CDD4FA,#2A3378);color:light-dark(#1F2A86,#d7dcff)}
+.tc.kG,.tc.kI{background:light-dark(#CDD4FA,#2A3378);color:light-dark(#1F2A86,#d7dcff)}
 .tc.kE{background:light-dark(#DFD1F7,#3F2A78);color:light-dark(#43198F,#e5d9ff)}
 .tc.kC{background:light-dark(#D3D5DF,#33364d);color:light-dark(#33374d,#d5d7e3)}
 .tc.kT{background:light-dark(#F8DDA6,#5B4210);color:light-dark(#6B4300,#ffe3a8)}
