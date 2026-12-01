@@ -14,7 +14,7 @@ pill.hidden = false; // only shown when this module loads (it can't from a file 
 
 const T = {
   state: 'loading', user: null, team: null, fb: null, auth: null, db: null,
-  remote: { crews: null, settings: undefined, zones: undefined, notes: undefined, people: undefined },
+  remote: { crews: null, settings: undefined, zones: undefined, notes: undefined, people: undefined, ttro: undefined },
   last: null, unsub: [], timers: {}, busy: false, err: ''
 };
 
@@ -199,7 +199,7 @@ async function createTeam() {
 function stopSync() {
   T.unsub.forEach(u => { try { u(); } catch (e) {} }); T.unsub = [];
   Object.values(T.timers).forEach(clearTimeout); T.timers = {};
-  T.remote = { crews: null, settings: undefined, zones: undefined, notes: undefined, people: undefined };
+  T.remote = { crews: null, settings: undefined, zones: undefined, notes: undefined, people: undefined, ttro: undefined };
   T.last = null;
 }
 
@@ -226,7 +226,7 @@ function startSync() {
     paint();
   }, onErr));
   T.unsub.push(f.onSnapshot(f.collection(T.db, 'teams', TEAM_ID, 'crews'), onCrews, onErr));
-  for (const k of ['settings', 'zones', 'notes', 'people']) T.unsub.push(f.onSnapshot(ref('shared', k), s => onShared(k, s), onErr));
+  for (const k of ['settings', 'zones', 'notes', 'people', 'ttro']) T.unsub.push(f.onSnapshot(ref('shared', k), s => onShared(k, s), onErr));
 }
 
 function onCrews(snap) {
@@ -252,8 +252,8 @@ function onShared(kind, snap) {
   const x = snap.exists() ? snap.data({ serverTimestamps: 'estimate' }) : null;
   if (x) noteLast(x);
   const remote = x ? clean(kind === 'notes' ? (x.ticks || {}) : (x.data || {})) : null;
-  const get = { settings: () => window.APP.settings(), zones: () => window.APP.zones(), notes: () => window.APP.notes(), people: () => (window.APP.people ? window.APP.people() : {}) }[kind];
-  const set = { settings: o => window.APP.setSettings(o), zones: o => window.APP.setZones(o), notes: o => window.APP.setNotes(o), people: o => window.APP.setPeople && window.APP.setPeople(o) }[kind];
+  const get = { settings: () => window.APP.settings(), zones: () => window.APP.zones(), notes: () => window.APP.notes(), people: () => (window.APP.people ? window.APP.people() : {}), ttro: () => (window.APP.ttro ? window.APP.ttro() : {}) }[kind];
+  const set = { settings: o => window.APP.setSettings(o), zones: o => window.APP.setZones(o), notes: o => window.APP.setNotes(o), people: o => window.APP.setPeople && window.APP.setPeople(o), ttro: o => window.APP.setTtro && window.APP.setTtro(o) }[kind];
   const local = get(), prev = T.remote[kind], first = prev === undefined;
   if (remote === null) { T.remote[kind] = {}; schedule(kind); paint(); return; } // nothing shared yet: send ours
   let merged;
@@ -267,8 +267,8 @@ function onShared(kind, snap) {
   T.remote[kind] = remote;
   if (!same(merged, local)) {
     set(merged);
-    if (kind !== 'notes' && kind !== 'people') window.APP.refresh();
-    if (!first && x && !snap.metadata.hasPendingWrites) heard(x.by, kind === 'settings' ? 'Rules' : kind === 'zones' ? 'Zone colours' : kind === 'people' ? 'Surveyors and build teams' : 'Desk-note ticks');
+    if (kind !== 'notes' && kind !== 'people' && kind !== 'ttro') window.APP.refresh();
+    if (!first && x && !snap.metadata.hasPendingWrites) heard(x.by, kind === 'settings' ? 'Rules' : kind === 'zones' ? 'Zone colours' : kind === 'people' ? 'Surveyors and build teams' : kind === 'ttro' ? 'TTROs' : 'Desk-note ticks');
   }
   schedule(kind);
   paint();
@@ -291,7 +291,7 @@ async function push(kind) {
     return;
   }
   if (T.remote[kind] === undefined) return;
-  const local = { settings: () => window.APP.settings(), zones: () => window.APP.zones(), notes: () => window.APP.notes(), people: () => (window.APP.people ? window.APP.people() : {}) }[kind](), prev = T.remote[kind] || {};
+  const local = { settings: () => window.APP.settings(), zones: () => window.APP.zones(), notes: () => window.APP.notes(), people: () => (window.APP.people ? window.APP.people() : {}), ttro: () => (window.APP.ttro ? window.APP.ttro() : {}) }[kind](), prev = T.remote[kind] || {};
   if (same(local, prev)) return;
   if (kind === 'notes') {
     const ticks = {};

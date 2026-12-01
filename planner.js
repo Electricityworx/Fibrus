@@ -23,7 +23,7 @@ function planWork(o) {
   // where a day's run starts: home, or where they finished yesterday if they stay out
   const before = r => { if (!r.p.away) return null; const pr = R.get(r.p.id + '|' + dayBefore(r.iso)); return pr && pr.stops.length ? pr : null; };
   const startOf = r => { const pr = before(r); return pr ? lastOf(pr).j.ll : home(r.p); };
-  const jobs = o.jobs.filter(j => j.ll && !j.skip), noLoc = o.jobs.filter(j => !j.ll && !j.skip);
+  const jobs = o.jobs.filter(j => j.ll && !j.skip && !j.hold), noLoc = o.jobs.filter(j => !j.ll && !j.skip && !j.hold), held = o.jobs.filter(j => j.hold && !j.skip);
   // The working day runs from arriving at the first job to finishing the last; the drives from and to home are outside it.
   function stats(p, stops) { let t = 0, prev = null; for (const s of stops) { if (prev) t += dmin(gkm(prev, s.j.ll)); t += s.m; prev = s.j.ll; } return { t }; }
   // cheapest place to fit a job into a day's run; a run that stays out doesn't come back home at the end
@@ -110,7 +110,7 @@ function planWork(o) {
     r.stops.forEach((s, i) => { if (prev) { const g = gkm(prev, s.j.ll); km += g; t += dmin(g); } else { const g = gkm(r.from, s.j.ll); km += g; r.leave = t - dmin(g); } s.arr = t; t += s.m; s.dep = t; s.n = i + 1; prev = s.j.ll; });
     const g = r.goesHome ? gkm(prev, home(r.p)) : 0; r.km = km + g; r.done = t; r.end = t + dmin(g); r.over = r.done > r.p.f + 5;
   }
-  const unplanned = jobs.filter(j => !at.has(j.k) && !later.includes(j)).concat(noLoc);
+  const unplanned = jobs.filter(j => !at.has(j.k) && !later.includes(j)).concat(noLoc, held);
   return { days, routes, at, unplanned, later, noLoc };
 }
 
@@ -195,6 +195,7 @@ function planView(cfg) {
     const j = S.byK && S.byK.get(k); if (!j) return '';
     if (!S.people.length) return '<span class="mute">Add ' + esc(cfg.peopleWord) + '</span>';
     const w = where(k), lk = S.locks[k];
+    if (j.hold) return '<span class="sub warn">' + esc(j.hold) + '</span>';
     if (lk === '-') return '<span class="mute">Left out</span> <button type="button" class="linkb" data-unlock="' + esc(k) + '">Plan it</button>';
     const ppl = S.people.filter(p => p.role === j.role);
     const days = S.plan ? S.plan.days.slice(0, 20) : [];
@@ -207,6 +208,7 @@ function planView(cfg) {
       (lk ? '<button type="button" class="linkb sm" data-unlock="' + esc(k) + '">Unlock</button>' : '') + '</div>';
   }
   function whyNot(j) {
+    if (j.hold) return j.hold;
     if (!j.ll) return 'No location in the export';
     if (S.plan && S.plan.later.includes(j)) return 'Booked for ' + dayChip(j.fix);
     if (j.fix) return 'Booked ' + dayChip(j.fix) + ', but nobody is working';

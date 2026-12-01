@@ -277,3 +277,11 @@ input.hrs{width:5em;min-height:34px;text-align:right}
 .psz{display:flex;flex-wrap:wrap;gap:6px 10px}
 .psz label{display:grid;gap:2px;font-size:12px;color:var(--mute);font-weight:600}
 .psz input{width:10em;min-height:38px;font:inherit;font-size:15px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font-weight:400}
+
+/* ---------- TTRO on build work ---------- */
+.dtable td.ttcell{min-width:240px}
+.ttc{display:grid;gap:5px;justify-items:start}
+.ttq{display:inline-flex;align-items:center;gap:6px;font-size:14px;white-space:nowrap;cursor:pointer}
+.ttq input{width:18px;height:18px;margin:0}
+.ttc select{min-height:34px;font-size:14px;max-width:15em;padding:2px 6px}
+.ttl{font-size:12px;color:var(--mute);font-weight:600;margin-top:2px}
