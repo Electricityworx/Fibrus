@@ -42,6 +42,10 @@ function authMsg(e) {
   if (/invalid-email/.test(c)) return 'That email address doesn\'t look right.';
   if (/too-many-requests/.test(c)) return 'Too many tries. Wait a few minutes and try again.';
   if (/network-request-failed|unavailable/.test(c)) return 'Couldn\'t reach Firebase. Check your connection.';
+  if (/api-key-not-valid|invalid-api-key/.test(c)) return 'The Firebase details in js/firebase-config.js don\'t match the Firebase project. Check the apiKey.';
+  if (/operation-not-allowed/.test(c)) return 'Email sign-in isn\'t switched on yet. In Firebase, go to Authentication \u2192 Sign-in method and turn on Email/Password.';
+  if (/unauthorized-domain|unauthorized-continue-uri/.test(c)) return 'This website isn\'t allowed yet. In Firebase, go to Authentication \u2192 Settings \u2192 Authorised domains and add ' + location.hostname + '.';
+  if (/not-found/.test(c)) return 'The Firestore database hasn\'t been created yet. In Firebase, open Firestore and choose Create database.';
   if (/permission-denied/.test(c)) return 'You don\'t have permission to do that.';
   return (e && e.message) || 'Something went wrong.';
 }
@@ -135,7 +139,10 @@ async function act(t, btn) {
       await onUser(T.auth.currentUser);
     }
     else if (t === 'out') { await f.signOut(T.auth); }
-    else if (t === 'create') { await createTeam(); }
+    else if (t === 'create') {
+      try { await createTeam(); }
+      catch (e) { if (e && e.code === 'permission-denied') throw { message: 'Firebase refused this. Check the rules are published in Firestore \u2192 Rules, with ' + me() + ' as the owner email.' }; throw e; }
+    }
     else if (t === 'add') {
       const v = ($('#tAdd').value || '').trim().toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) throw { message: 'That email address doesn\'t look right.' };
