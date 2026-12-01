@@ -17,10 +17,11 @@ function planWork(o) {
   const route = (p, iso) => { const k = p.id + '|' + iso; if (!R.has(k)) R.set(k, { p, iso, stops: [], block: false }); return R.get(k); };
   const home = p => p.ll || NI_MID, dayLen = p => p.f - p.s;
   const jobs = o.jobs.filter(j => j.ll && !j.skip), noLoc = o.jobs.filter(j => !j.ll && !j.skip);
-  function stats(p, stops) { let km = 0, t = 0, prev = home(p); for (const s of stops) { const g = gkm(prev, s.j.ll); km += g; t += dmin(g) + s.m; prev = s.j.ll; } const g = gkm(prev, home(p)); return { km: km + g, t: t + dmin(g) }; }
+  // The working day runs from arriving at the first job to finishing the last; the drives from and to home are outside it.
+  function stats(p, stops) { let km = 0, t = 0, prev = null; for (const s of stops) { if (prev) { const g = gkm(prev, s.j.ll); km += g; t += dmin(g); } else km += gkm(home(p), s.j.ll); t += s.m; prev = s.j.ll; } if (prev) km += gkm(prev, home(p)); return { km, t }; }
   function bestIns(r, j) { const p = r.p, pts = [home(p), ...r.stops.map(s => s.j.ll), home(p)]; let i0 = 0, bd = Infinity; for (let i = 0; i < pts.length - 1; i++) { const d = gkm(pts[i], j.ll) + gkm(j.ll, pts[i + 1]) - gkm(pts[i], pts[i + 1]); if (d < bd) { bd = d; i0 = i; } } return { i: i0, d: bd }; }
   function fits(r, j, ins) { if (r.block || r.stops.length >= r.p.per) return false; const st = r.stops.slice(); st.splice(ins.i, 0, { j, m: j.mins }); return stats(r.p, st).t <= dayLen(r.p) + 10; }
-  const onSite = (p, j) => Math.max(60, dayLen(p) - 2 * dmin(gkm(home(p), j.ll))); // a day's work on site for a job that takes days
+  const onSite = p => Math.max(60, dayLen(p)); // a day's work on site, for a job that takes days
   const isLong = (p, j) => j.mins > onSite(p, j);
   function put(r, j, ins) { r.stops.splice(ins ? ins.i : r.stops.length, 0, { j, m: j.mins }); at.set(j.k, [r]); }
   function putLong(r, j) { // a job longer than a day: this day and the person's next working days
@@ -82,9 +83,9 @@ function planWork(o) {
   const routes = [...R.values()].filter(r => r.stops.length);
   for (const r of routes) {
     r.stops = order(r.p, r.stops);
-    let t = r.p.s, prev = home(r.p), km = 0;
-    r.stops.forEach((s, i) => { const g = gkm(prev, s.j.ll); km += g; t += dmin(g); s.arr = t; t += s.m; s.dep = t; s.n = i + 1; prev = s.j.ll; });
-    const g = gkm(prev, home(r.p)); r.km = km + g; r.end = t + dmin(g); r.over = r.end > r.p.f + 5;
+    let t = r.p.s, prev = null, km = 0; // at the first job at the start time
+    r.stops.forEach((s, i) => { if (prev) { const g = gkm(prev, s.j.ll); km += g; t += dmin(g); } else { const g = gkm(home(r.p), s.j.ll); km += g; r.leave = t - dmin(g); } s.arr = t; t += s.m; s.dep = t; s.n = i + 1; prev = s.j.ll; });
+    const g = gkm(prev, home(r.p)); r.km = km + g; r.done = t; r.end = t + dmin(g); r.over = r.done > r.p.f + 5;
   }
   routes.sort((a, b) => a.iso.localeCompare(b.iso) || a.p.name.localeCompare(b.p.name));
   const unplanned = jobs.filter(j => !at.has(j.k) && !later.includes(j)).concat(noLoc);
@@ -243,7 +244,7 @@ function planView(cfg) {
     map.set(S.pts, lines);
     el('Legend').innerHTML = rs.map(r => '<span><i style="background:' + S.col[r.p.id] + '"></i>' + esc(r.p.name) + '</span>').join('') + '<span><i class="hm"></i>Home</span>';
     const idle = S.people.filter(p => p.works(day) && !rs.some(r => r.p.id === p.id)), off = S.people.filter(p => !p.works(day) && ppOffWhy(PP[p.id], day));
-    runs.innerHTML = '<div class="runs">' + rs.map(r => '<section class="run" style="--pc:' + S.col[r.p.id] + '"><header><i></i><b>' + esc(r.p.name) + '</b><span>' + (r.block && r.stops.length === 1 ? esc(r.stops[0].cont ? 'carrying on' : 'all day') : r.stops.length + ' ' + esc(r.stops.length === 1 ? cfg.noun : cfg.nouns)) + ', ' + Math.round(r.km) + ' km, back about ' + hhmm(roundTo5(r.end)) + (r.over ? ' <span class="warn">after ' + esc(PP[r.p.id].fin) + '</span>' : '') + '</span></header><ol>' +
+    runs.innerHTML = '<div class="runs">' + rs.map(r => '<section class="run" style="--pc:' + S.col[r.p.id] + '"><header><i></i><b>' + esc(r.p.name) + '</b><span>' + (r.block && r.stops.length === 1 ? esc(r.stops[0].cont ? 'carrying on' : 'all day') : r.stops.length + ' ' + esc(r.stops.length === 1 ? cfg.noun : cfg.nouns)) + ', ' + Math.round(r.km) + ' km, leaves home about ' + hhmm(roundTo5(r.leave)) + ', done about ' + hhmm(roundTo5(r.done)) + (r.over ? ' <span class="warn">after ' + esc(PP[r.p.id].fin) + '</span>' : '') + '</span></header><ol>' +
       r.stops.map(s => '<li data-k="' + esc(s.j.k) + '"><span class="t">' + hhmm(roundTo5(s.arr)) + '</span><span class="w">' + cfg.stopHtml(s.j) + (s.cont ? ' <span class="mute">(carrying on)</span>' : '') + (s.j.locked ? ' <span class="mute">(locked)</span>' : '') + '</span>' + (s.j.due ? '<span class="d' + (day > s.j.due ? ' warn' : '') + '">' + esc(cfg.dueWordShort) + ' ' + esc(dayChip(s.j.due)) + '</span>' : '') + '</li>').join('') + '</ol></section>').join('') + '</div>' +
       (idle.length || off.length ? '<p class="sm mute">' + [idle.length ? 'Nothing planned: ' + idle.map(p => esc(p.name)).join(', ') + '.' : '', off.length ? 'Off: ' + off.map(p => esc(p.name) + ' (' + esc(ppOffWhy(PP[p.id], day).toLowerCase()) + ')').join(', ') + '.' : ''].filter(Boolean).join(' ') + '</p>' : '');
   }

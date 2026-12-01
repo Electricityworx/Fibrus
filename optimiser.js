@@ -69,7 +69,7 @@ function optimise(day){
  const ec=(e,arr)=>{
   const key=e+'|'+arr.slice().sort((a,b)=>a-b).join(',');let v=CM.get(key);if(v!==undefined)return v;
   if(!e){v=arr.length*10000;CM.set(key,v);return v}
-  const[pen,w]=penW(e,arr),r=route(day,e,arr),b=base[e];let dk=r.km;if(b&&r.order.length)dk-=Math.max(dS(b,r.order[0]),dS(b,r.order[r.order.length-1]));v=r.km*w+pen+finPen(e,arr,dk);CM.set(key,v);return v;
+  const[pen,w]=penW(e,arr),r=route(day,e,arr),b=base[e];let dk=r.km;if(b&&r.order.length)dk-=dS(b,r.order[0])+dS(b,r.order[r.order.length-1]);v=r.km*w+pen+finPen(e,arr,dk);CM.set(key,v);return v;
  };
  const movable=ids.filter(i=>!locked.has(i));
  const elig=ENG.filter(e=>avl(e));
@@ -125,7 +125,7 @@ function optimise(day){
     const o=seg.slice();
     for(const f of fx){let bi=0,bd=1e18;for(let q=0;q<=o.length;q++){const a=q?o[q-1]:null,c=q<o.length?o[q]:null;
       const d=(a==null?dS(b,f):D(a,f))+(c==null?dS(b,f):D(f,c))-(a==null?(c==null?0:dS(b,c)):(c==null?dS(b,a):D(a,c)));if(d<bd){bd=d;bi=q}}o.splice(bi,0,f)}
-    let km=dS(b,o[0])+dS(b,o[o.length-1]);ap.leg=Math.max(dS(b,o[0]),dS(b,o[o.length-1]));for(let q=1;q<o.length;q++)km+=D(o[q-1],o[q]);return km};
+    let km=dS(b,o[0])+dS(b,o[o.length-1]);ap.leg=dS(b,o[0])+dS(b,o[o.length-1]);for(let q=1;q<o.length;q++)km+=D(o[q-1],o[q]);return km};
    const sc=(e,seg,fx)=>{const all=fx.concat(seg),[pn,w]=penW(e,all),k=ap(e,seg,fx);return k*w+pn+finPen(e,all,k-(ap.leg||0))+mvk(seg,e)};
    const cand=[],seen=new Set();
    const tours=[route(day,A,pool).order,route(day,B,pool).order];

@@ -70,7 +70,7 @@ function peopleList(el, roles, opts) {
       ids.map(id => {
         const p = PP[id];
         return '<tr data-pid="' + id + '"><td><b>' + esc(p.name) + '</b>' + (roles.length > 1 ? '<div class="sub">' + esc(PP_ROLES[p.role]) + '</div>' : '') + '</td>' +
-          '<td>' + (p.home ? esc(p.home) : '<span class="warn">Not set</span>') + (p.home && p.lat == null ? '<div class="sub warn">Place not found</div>' : '') + '<div class="sub">' + esc(p.start + '–' + p.fin) + (p.sat ? ', Saturdays too' : '') + '</div></td>' +
+          '<td>' + (p.home ? esc(p.home) : '<span class="warn">Not set</span>') + (p.home && p.lat == null ? '<div class="sub warn">Place not found</div>' : '') + '<div class="sub">First job ' + esc(p.start) + ', done by ' + esc(p.fin) + (p.sat ? ', Saturdays too' : '') + '</div></td>' +
           '<td class="n">' + p.per + '</td>' +
           '<td><div class="pday">' + days.map(d => { const why = ppOffWhy(p, d), x = SH.fromIso(d); return '<button type="button" class="pd' + (why ? ' off' : '') + (d === T ? ' now' : '') + '" data-day="' + d + '" aria-pressed="' + !!why + '" title="' + esc(SH.fmt(x) + (why ? ': ' + why + '. Tap to put them back on.' : ': working. Tap to book them off.')) + '"><span>' + x.toLocaleDateString('en-GB', { weekday: 'narrow', timeZone: 'UTC' }) + '</span>' + x.getUTCDate() + '</button>'; }).join('') + '</div>' +
           (() => { const up = (p.off || []).filter(r => r.to >= T && r.to > days[days.length - 1]); return up.length ? '<div class="sub">Also off: ' + up.slice(0, 3).map(r => esc(fmtRange(r))).join(', ') + (up.length > 3 ? ' and more' : '') + '</div>' : ''; })() + '</td>' +

@@ -15,7 +15,7 @@ The site has five tabs along the top:
 Add your surveyors on **Surveys**, and your poling and civils teams on **Build work**, with where each one starts from. Once the export is loaded, the work is planned straight away:
 - who does each job, on which day, and in what order;
 - the most urgent first (against the SLA or the required date), then grouped by area;
-- within each person's day (start and finish times), their limit a day, and their days off.
+- within each person's day (at their first job by the start time, last job done by the finish time), their limit a day, and their days off.
 
 Surveys already booked keep their day. Build work already planned keeps its day, unless that's after the required date. Change who or which day in the table, and that job is locked while the rest is re-planned. Poles go to poling teams and everything else to civils; set how long each work item takes in the **Work to do** table.
 

@@ -184,7 +184,7 @@
     <label>for every further (m), or part of it <input type="number" id="sStepM" min="1" step="10"></label>
     <label>Average driving speed (km/h) <input type="number" id="sSpeed" min="10" max="120" step="5"></label>
     <h3>Working day</h3>
-    <label>Crews leave home at <input type="time" id="sStart"></label>
+    <label>Crews arrive at their first job at <input type="time" id="sStart"></label>
     <label>Aim to finish the last job by (blank = no limit) <input type="time" id="sFinish"></label>
     <label>Longest drive from home to a job (minutes, blank = no limit) <input type="number" id="sMaxDrive" min="0" step="5"></label>
     <label>Any crew can take White/Grey jobs shorter than (m) <input type="number" id="sAnyZ" min="0" step="5"></label>
@@ -399,8 +399,8 @@
    <label>Does<select name="pRole"><option value="Survey">Surveys</option><option value="Poling">Poling</option><option value="Civils">Civils</option></select></label>
    <label>Starts from<input type="text" name="pHome" maxlength="40" placeholder="Postcode or town"></label>
    <label><span id="ppPerL">A day, at most</span><input type="number" name="pPer" min="1" max="30" step="1"></label>
-   <label>Starts<input type="time" name="pStart" step="300"></label>
-   <label>Finishes<input type="time" name="pFin" step="300"></label>
+   <label>At the first job by<input type="time" name="pStart" step="300"></label>
+   <label>Last job done by<input type="time" name="pFin" step="300"></label>
   </div>
   <label class="pb-opt"><input type="checkbox" name="pSat"> Works Saturdays</label>
   <h3>Time off</h3>

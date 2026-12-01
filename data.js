@@ -19,11 +19,12 @@ const finPen=(e,arr,dk)=>{const lim=finLim(e);if(!lim||!arr.length)return 0;cons
 function sched(p,e,arr){
  const r=rt(p,e,arr),b=(BASES[p.day]||{})[e];let ord=r.order.slice();
  if(b&&ord.length>1&&dS(b,ord[0])>dS(b,ord[ord.length-1]))ord.reverse();
- let t=startMin(),prev=null;const rows=[];
- for(const i of ord){t+=driveMin(prev==null?(b?dS(b,i):0):D(prev,i));const a=t;t+=jobMin(J[i]);rows.push([i,a,t]);prev=i}
+ // The start time is when the crew arrives at their first job; the drive there comes before it.
+ let t=startMin(),prev=null,leave=t;const rows=[];
+ for(const i of ord){if(prev==null)leave=t-driveMin(b?dS(b,i):0);else t+=driveMin(D(prev,i));const a=t;t+=jobMin(J[i]);rows.push([i,a,t]);prev=i}
  const last=t,home=prev!=null&&b?t+driveMin(dS(b,prev)):t;
  for(const i of arr)if(!ord.includes(i))rows.push([i,null,null]);
- return{rows,last,home,km:r.km,n:ord.length};
+ return{rows,last,home,leave,km:r.km,n:ord.length};
 }
 const WOC={All:['Both',true],MainSvc:['Main',true],MainAdd:['Both',false],Main:['Main',false],AddSvc:['Add',true],Add:['Add',false],Svc:['None',true]};
 const WOS={All:'All types',MainSvc:'Main + service',MainAdd:'Main + add-ons',Main:'Main only',AddSvc:'Add-ons + service',Add:'Add-ons only',Svc:'Service only'};
