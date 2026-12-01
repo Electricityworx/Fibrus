@@ -88,6 +88,7 @@ button{font:inherit;color:inherit}
 .tr2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px 40px;margin-top:12px}
 .tr2 h3{font-size:15px;margin:0 0 8px}
 .bar{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) auto;gap:10px;align-items:center;font-size:14px;padding:3px 0}
+.tr2>div:nth-child(2) .bar{grid-template-columns:minmax(0,19em) minmax(0,1fr) auto} /* reasons are longer than names */
 .bar .bl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bar .bt{height:10px;background:var(--card);border-radius:5px;overflow:hidden}
 .bar .bt i{display:block;height:100%;background:var(--ink);border-radius:0 4px 4px 0}.bar .bn{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
 .legend svg{vertical-align:-3px;margin-right:5px}

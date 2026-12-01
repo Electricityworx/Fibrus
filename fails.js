@@ -34,9 +34,17 @@ function toISO(v){
  m=t.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return m[0];
  const d=Date.parse(t);return isNaN(d)?'':new Date(d).toISOString().slice(0,10);
 }
-async function loadFails(f){
- $('#failS').textContent='Reading '+f.name+'…';
- try{
+// Several fail reports can be added at once; each is read and the history saved once at the end.
+async function loadFailFiles(files){
+ let add=0,dup=0,ok=0;const bad=[];
+ for(const f of files){$('#failS').textContent='Reading '+f.name+'…';try{const x=await readFails(f);add+=x.add;dup+=x.dup;ok++}catch(err){bad.push(err.message||('Couldn\'t read '+f.name+'.'))}}
+ saveF();flagJobs();
+ $('#failS').innerHTML=esc('Added '+add+' fail'+(add===1?'':'s')+' from '+ok+' report'+(ok===1?'':'s')+(dup?' ('+dup+' already saved)':'')+'.')+(bad.length?' <span class="err">'+esc(bad.join(' '))+'</span>':'');
+ toast('Added '+add+' fail'+(add===1?'':'s'));
+ if(BOOK){renderSummary();renderMoves();drawMap()}renderTrends();
+}
+async function readFails(f){
+ {
   let grid;
   if(/\.csv$/i.test(f.name))grid=parseCSV(await f.text());
   else{const b=await loadXlsx(await f.arrayBuffer());const ci=c=>[...c].reduce((a,ch)=>a*26+ch.charCodeAt(0)-64,0)-1;
@@ -48,23 +56,30 @@ async function loadFails(f){
   const pick=res=>{for(const re of res){const i=H.findIndex((x,k)=>x&&!/modify/i.test(x)&&!used.includes(k)&&re.test(x));if(i>=0){used.push(i);return i}}return -1};
   const cWO=pick([/^work\s*order\s*(number|no\.?|#)?$/i,/work\s*order/i,/^wo\b/i,/\bwo\s*(no|number|#)/i]);
   const cDate=pick([/fail.*date|date.*fail/i,/^date$/i,/date|visit|completed|appointment|time/i]);
-  const cReason=pick([/reason/i,/cause|outcome|fail|code|status/i,/comment|note|description|detail/i]);
-  const cCrew=pick([/engineer|crew|operative|installer|resource|technician|team/i]);
+  // Dynamics' "Install Partners Fails" view: the substatus says whose issue it was, the issue columns say what happened
+  const cSub=pick([/^substatus/i]),cNet=pick([/^network issues/i]),cIsp=pick([/^isp issues/i]),cCanc=pick([/^cancellation reason/i]),cBlame=pick([/^root cause/i]),cNote=pick([/desk comments?|^comments?$|^notes?$/i]);
+  const cReason=cSub>=0?-1:pick([/reason/i,/cause|outcome|fail|code|status/i,/comment|note|description|detail/i]);
+  const cCrew=pick([/engineer/i,/crew|operative|technician|resource/i,/installer|team/i]);
   const cPC=pick([/post\s*code/i]),cNum=pick([/building|house\s*(no|number)|^number$/i]);
   const g=(r,c)=>c<0?'':(r[c]??'');
+  // A daily fail report named with its date ("..._25.11.26.xlsx") is for that day: its booking columns can already show the rebooked date.
+  const fm=f.name.match(/(\d{1,2})[._-](\d{1,2})[._-](\d{2}|\d{4})(?!\d)/),fDay=fm&&/fail/i.test(f.name)?(fm[3].length===2?'20'+fm[3]:fm[3])+'-'+fm[2].padStart(2,'0')+'-'+fm[1].padStart(2,'0'):'';
   const have=new Set(FAILS.map(x=>x.wo+'|'+x.date));let add=0,dup=0;
+  if(cWO<0)throw new Error('Couldn\'t find a work order column in '+f.name+'.');
   for(const r of grid.slice(h+1)){if(!r)continue;const wo=String(g(r,cWO)).trim().toUpperCase();if(!wo)continue;
-   const e={wo,date:toISO(g(r,cDate)),reason:String(g(r,cReason)).trim().slice(0,120),crew:String(g(r,cCrew)).trim(),pc:String(g(r,cPC)).trim(),num:String(g(r,cNum)).trim(),src:f.name};
+   const t=c=>String(g(r,c)).trim();
+   let reason=t(cReason);
+   // "Civils Required (Fibrus network issue)": what happened first, then whose issue it was
+   if(cSub>=0){const sub=t(cSub).replace(/^failed\s*-\s*/i,''),det=[t(cNet),t(cIsp),t(cCanc)].filter(Boolean).join('; ');reason=det?det+(sub?' ('+sub.toLowerCase().replace(/\bfibrus\b/,'Fibrus')+')':''):sub}
+   const e={wo,date:fDay||toISO(g(r,cDate)),reason:reason.slice(0,120),crew:t(cCrew),pc:t(cPC),num:t(cNum),src:f.name};
+   if(cBlame>=0&&t(cBlame))e.blame=t(cBlame).slice(0,40);if(cNote>=0&&t(cNote))e.note=t(cNote).slice(0,200);
    const k=e.wo+'|'+e.date;if(have.has(k)){dup++;continue}have.add(k);FAILS.push(e);add++}
-  saveF();flagJobs();
-  const cols=[['work order',cWO],['date',cDate],['reason',cReason],['crew',cCrew]].filter(x=>x[1]>=0).map(x=>x[0]+' = "'+H[x[1]]+'"').join(', ');
-  $('#failS').textContent='Added '+add+' fail'+(add===1?'':'s')+' from '+f.name+(dup?' ('+dup+' already saved)':'')+'. Read '+cols+'.';
-  toast('Added '+add+' fails');
-  if(BOOK){renderSummary();renderMoves();drawMap()}renderTrends();
- }catch(err){$('#failS').innerHTML='<span class="err">'+esc(err.message||'Couldn\'t read that file.')+'</span>'}
+  return {add,dup};
+ }
 }
 function storeBooked(){
- for(const d of DAYS){const iso=isoOf(d);if(!iso)continue;const c={};J.filter(j=>j.day===d&&j.eng).forEach(j=>c[j.eng]=(c[j.eng]||0)+1);BOOKED[iso]=c}
+ const today=new Date().toISOString().slice(0,10);
+ for(const d of DAYS){const iso=isoOf(d);if(!iso||iso<today)continue;const c={};J.filter(j=>j.day===d&&j.eng).forEach(j=>c[j.eng]=(c[j.eng]||0)+1);BOOKED[iso]=c}
  const ks=Object.keys(BOOKED).sort();while(ks.length>150)delete BOOKED[ks.shift()];LS.set('jr.booked',BOOKED);
 }
 function renderTrends(){
@@ -77,11 +92,12 @@ function renderTrends(){
  const days=Object.keys(BOOKED).filter(d=>(!from||d>=from)&&(!last||d<=last));
  const booked=n=>days.reduce((s,d)=>s+((BOOKED[d]||{})[n]||0),0),failsOnBooked=n=>win.filter(f=>f.crew===n&&days.includes(f.date)).length;
  const bars=(rows,lab)=>{const mx=Math.max(...rows.map(r=>r[1]),1);return rows.map(([n,v])=>'<div class="bar"><span class="bl" title="'+esc(n)+'">'+esc(n)+'</span><span class="bt"><i style="width:'+(v/mx*100).toFixed(1)+'%"></i></span><span class="bn">'+v+(lab?lab(n):'')+'</span></div>').join('')};
+ const blamed=win.some(f=>f.blame),prev=n=>{if(!blamed)return'';const p=win.filter(f=>f.crew===n&&/contractor/i.test(f.blame||'')).length;return p?' · '+p+' contractor preventable':''};
  const showRate=days.length>=3,rate=n=>{if(!showRate)return'';const b=booked(n);return b?' · '+Math.round(failsOnBooked(n)/b*100)+'% of '+b+' booked':''};
  T.innerHTML='<p class="mute">'+FAILS.length+' fails saved'+(dates.length?', '+esc(fmtD(dates[0]))+' to '+esc(fmtD(last)):'')+'. The charts cover the last 30 days of reports'+(showRate?'. Fail rates count only the days you loaded bookings for here':'. Fail rates will show once you\'ve loaded bookings here for at least 3 of those days')+'.</p>'+
-  '<div class="tr2"><div><h3>Fails by crew</h3>'+bars(byCrew.slice(0,25),rate)+'</div><div><h3>Top reasons</h3>'+bars(byReason)+'</div></div>';
+  '<div class="tr2"><div><h3>Fails by crew</h3>'+bars(byCrew.slice(0,25),n=>rate(n)+prev(n))+'</div><div><h3>Top reasons</h3>'+bars(byReason)+(blamed?'<h3>Root cause</h3>'+bars(cnt(win.filter(f=>f.blame),'blame')):'')+'</div></div>';
 }
 ['#bFail','#bFail2'].forEach(s=>$(s).onclick=()=>$('#failF').click());
-$('#failF').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f)loadFails(f)});
+$('#failF').addEventListener('change',e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)loadFailFiles(fs)});
 $('#bFailClr').onclick=()=>{$('#failConf').hidden=false};$('#bFailN').onclick=()=>{$('#failConf').hidden=true};
 $('#bFailY').onclick=()=>{FAILS=[];saveF();flagJobs();$('#failConf').hidden=true;$('#failS').textContent='';toast('Fail history cleared');renderTrends();if(BOOK){renderSummary();renderMoves();drawMap()}};
