@@ -107,7 +107,7 @@ function renderBox() {
       (T.last ? '<p class="sm mute" style="margin:0">Last change: ' + esc(T.last.by === me() ? 'by you' : 'by ' + T.last.by) + ', ' + esc(when(T.last.t)) + '.</p>' : '') +
       '<h3 style="margin:6px 0 0;font-size:15px">Team (' + mem.length + ')</h3><ul class="tmem">' + mem.map(m => '<li><span>' + esc(m) + (m === T.team.owner ? ' <span class="sm mute">owner</span>' : '') + '</span>' +
         (isOwner() && m !== T.team.owner ? '<button type="button" class="btn" data-t="rm" data-m="' + esc(m) + '">Remove</button>' : '') + '</li>').join('') + '</ul>' +
-      (isOwner() ? '<div class="tform"><label class="fld">Add someone (their work email) <input type="email" id="tAdd" placeholder="name@electricityworx.co.uk"></label><div class="tbtns"><button type="button" class="btn" data-t="add">Add to team</button></div><p class="sm mute" style="margin:0">They then open this site, choose "Create account" with that email and confirm it.</p></div>' : '') +
+      (isOwner() ? '<div class="tform"><label class="fld">Add someone (their work email) <input type="email" id="tAdd" placeholder="name@electricityworx.com"></label><div class="tbtns"><button type="button" class="btn" data-t="add">Add to team</button></div><p class="sm mute" style="margin:0">They then open this site, choose "Create account" with that email and confirm it.</p></div>' : '') +
       SHARED + '<div class="tbtns"><button type="button" class="btn" data-t="out">Sign out</button></div>';
   }
 }

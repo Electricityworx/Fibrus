@@ -15,7 +15,7 @@ export const FIREBASE_CONFIG = {
   appId: "1:179407411614:web:e616c457fe3df90ec95e8f"
 };
 
-export const OWNER_EMAIL = "";
+export const OWNER_EMAIL = "shay.gormley@electricityworx.com";
 
 // Name of the shared team space. Change it only if you want to start a fresh, empty team.
 export const TEAM_ID = "planning";

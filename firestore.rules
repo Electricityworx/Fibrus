@@ -1,8 +1,8 @@
 rules_version = '2';
 
 // Firestore security rules for the job reallocator's team sharing.
-// Before publishing: replace owner@example.com below with your own email (lower case),
-// the same address you put in js/firebase-config.js.
+// The owner email below must match OWNER_EMAIL in js/firebase-config.js (lower case).
+// One set of rules covers both the NI team (planning) and the Cumbria team (cumbria).
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -15,7 +15,7 @@ service cloud.firestore {
         && request.auth.token.email_verified == true;
     }
     function isOwnerEmail() {
-      return signedIn() && email() == 'owner@example.com';
+      return signedIn() && email() == 'shay.gormley@electricityworx.com';
     }
     function isMember(team) {
       return signedIn()

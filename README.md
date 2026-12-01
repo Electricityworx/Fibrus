@@ -70,7 +70,7 @@ The site works without this, but then everything is saved on that one computer. 
 6. Go to **Build → Firestore Database → Create database**. Choose **europe-west2 (London)**, then **production mode**.
 7. In Firestore, open the **Rules** tab:
    - Delete what's there and paste in everything from `firestore.rules`.
-   - Change `owner@example.com` to your email, in lower case.
+   - Check the owner email in it matches `OWNER_EMAIL`, in lower case.
    - Click **Publish**.
 
 ## 3. Create the team
