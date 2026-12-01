@@ -9,17 +9,31 @@ const hhmm = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(Mat
 const roundTo5 = m => Math.round(m / 5) * 5;
 
 /* jobs:   [{k, ll:[lat,lon]|null, mins, due:iso|null, role, fix:iso|null, lock:{pid, iso}|null}]
-   people: [{id, name, role, ll:[lat,lon]|null, per, s, f (minutes from midnight), works(iso)}] */
+   people: [{id, name, role, ll:[lat,lon]|null, per, s, f (minutes from midnight), works(iso), away}]
+   Someone who stays away overnight (away) starts each day where they finished the day before, and only goes home
+   when the run is done, before a day off and at the weekend. */
 function planWork(o) {
   const days = [];
   for (let d = SH.fromIso(o.from), i = 0; days.length < (o.nDays || 30) && i < 120; i++, d = SH.addDays(d, 1)) { const iso = SH.iso(d); if (o.people.some(p => p.works(iso))) days.push(iso); }
   const R = new Map(), at = new Map(), P = Object.fromEntries(o.people.map(p => [p.id, p]));
   const route = (p, iso) => { const k = p.id + '|' + iso; if (!R.has(k)) R.set(k, { p, iso, stops: [], block: false }); return R.get(k); };
   const home = p => p.ll || NI_MID, dayLen = p => p.f - p.s;
+  const dayBefore = iso => SH.iso(SH.addDays(SH.fromIso(iso), -1)), dayAfter = iso => SH.iso(SH.addDays(SH.fromIso(iso), 1));
+  const lastOf = r => r.stops[r.stops.length - 1];
+  // where a day's run starts: home, or where they finished yesterday if they stay out
+  const before = r => { if (!r.p.away) return null; const pr = R.get(r.p.id + '|' + dayBefore(r.iso)); return pr && pr.stops.length ? pr : null; };
+  const startOf = r => { const pr = before(r); return pr ? lastOf(pr).j.ll : home(r.p); };
   const jobs = o.jobs.filter(j => j.ll && !j.skip), noLoc = o.jobs.filter(j => !j.ll && !j.skip);
   // The working day runs from arriving at the first job to finishing the last; the drives from and to home are outside it.
-  function stats(p, stops) { let km = 0, t = 0, prev = null; for (const s of stops) { if (prev) { const g = gkm(prev, s.j.ll); km += g; t += dmin(g); } else km += gkm(home(p), s.j.ll); t += s.m; prev = s.j.ll; } if (prev) km += gkm(prev, home(p)); return { km, t }; }
-  function bestIns(r, j) { const p = r.p, pts = [home(p), ...r.stops.map(s => s.j.ll), home(p)]; let i0 = 0, bd = Infinity; for (let i = 0; i < pts.length - 1; i++) { const d = gkm(pts[i], j.ll) + gkm(j.ll, pts[i + 1]) - gkm(pts[i], pts[i + 1]); if (d < bd) { bd = d; i0 = i; } } return { i: i0, d: bd }; }
+  function stats(p, stops) { let t = 0, prev = null; for (const s of stops) { if (prev) t += dmin(gkm(prev, s.j.ll)); t += s.m; prev = s.j.ll; } return { t }; }
+  // cheapest place to fit a job into a day's run; a run that stays out doesn't come back home at the end
+  function bestIns(r, j) {
+    const p = r.p, pts = [r.from || home(p), ...r.stops.map(s => s.j.ll)]; if (!p.away) pts.push(home(p));
+    let i0 = 0, bd = Infinity;
+    for (let i = 0; i < pts.length - 1; i++) { const d = gkm(pts[i], j.ll) + gkm(j.ll, pts[i + 1]) - gkm(pts[i], pts[i + 1]); if (d < bd) { bd = d; i0 = i; } }
+    if (p.away) { const d = gkm(pts[pts.length - 1], j.ll); if (d < bd) { bd = d; i0 = r.stops.length; } }
+    return { i: i0, d: bd };
+  }
   function fits(r, j, ins) { if (r.block || r.stops.length >= r.p.per) return false; const st = r.stops.slice(); st.splice(ins.i, 0, { j, m: j.mins }); return stats(r.p, st).t <= dayLen(r.p) + 10; }
   const onSite = p => Math.max(60, dayLen(p)); // a day's work on site, for a job that takes days
   const isLong = (p, j) => j.mins > onSite(p, j);
@@ -42,6 +56,7 @@ function planWork(o) {
   const W = 6; // km a day of slack is worth: the most urgent work goes first, then what's nearby
   for (const iso of days) {
     const avail = o.people.filter(p => p.works(iso)), D = SH.fromIso(iso);
+    for (const p of avail) { const r = route(p, iso); r.from = startOf(r); }
     const slack = new Map(jobs.filter(j => !at.has(j.k) && j.due).map(j => [j.k, Math.max(-10, Math.min(20, SH.workBetween(D, SH.fromIso(j.due))))]));
     // booked on this day: keep the date, choose who
     for (const j of jobs) {
@@ -63,33 +78,38 @@ function planWork(o) {
           const ins = bestIns(r, j);
           if (r.stops.length && ins.d > 40 && sl > 1) continue; // no big detours for work that can wait
           if (!long && !fits(r, j, ins)) continue;
-          const c = (r.stops.length ? ins.d : gkm(home(r.p), j.ll)) + W * sl;
+          const c = (r.stops.length ? ins.d : gkm(r.from || home(r.p), j.ll)) + W * sl;
           if (c < bc) { bc = c; best = { j, ins, long }; }
         }
         if (best) { if (best.long) putLong(r, best.j); else put(r, best.j, best.ins); moved = true; }
       }
     }
+    for (const p of avail) { const r = R.get(p.id + '|' + iso); if (r && r.stops.length) { r.stops = order(r, r.stops); r.ordered = true; } }
   }
   // 3. the best order for each run, and times
-  const len = (p, a) => stats(p, a).km;
-  function order(p, st) {
-    if (st.length < 2) return st;
-    const rest = st.slice(), out = []; let cur = home(p);
+  function order(r, st) {
+    if (st.length < 2 || r.block) return st;
+    const p = r.p, start = r.from || home(p), open = !!p.away;
+    const len = a => { let k = 0, prev = start; for (const s of a) { k += gkm(prev, s.j.ll); prev = s.j.ll; } return k + (open ? 0 : gkm(prev, home(p))); };
+    const rest = st.slice(), out = []; let cur = start;
     while (rest.length) { let bi = 0, bd = Infinity; rest.forEach((s, i) => { const d = gkm(cur, s.j.ll); if (d < bd) { bd = d; bi = i; } }); const s = rest.splice(bi, 1)[0]; out.push(s); cur = s.j.ll; }
-    let best = out, bl = len(p, out);
-    for (let imp = true, n = 0; imp && n < 50; n++) { imp = false; for (let i = 0; i < best.length - 1; i++) for (let k = i + 1; k < best.length; k++) { const c = best.slice(0, i).concat(best.slice(i, k + 1).reverse(), best.slice(k + 1)), l = len(p, c); if (l < bl - 0.01) { best = c; bl = l; imp = true; } } }
-    // start with whichever end is nearer home, so the drive before the first job is the shorter one
-    if (best.length > 1 && gkm(home(p), best[0].j.ll) > gkm(home(p), best[best.length - 1].j.ll) + 0.5) best = best.slice().reverse();
+    let best = out, bl = len(out);
+    for (let imp = true, n = 0; imp && n < 50; n++) { imp = false; for (let i = 0; i < best.length - 1; i++) for (let k = i + 1; k < best.length; k++) { const c = best.slice(0, i).concat(best.slice(i, k + 1).reverse(), best.slice(k + 1)), l = len(c); if (l < bl - 0.01) { best = c; bl = l; imp = true; } } }
+    // a run from home and back: start with whichever end is nearer home, so the drive before the first job is the shorter one
+    if (!open && best.length > 1 && gkm(start, best[0].j.ll) > gkm(start, best[best.length - 1].j.ll) + 0.5) best = best.slice().reverse();
     return best;
   }
   const routes = [...R.values()].filter(r => r.stops.length);
-  for (const r of routes) {
-    r.stops = order(r.p, r.stops);
-    let t = r.p.s, prev = null, km = 0; // at the first job at the start time
-    r.stops.forEach((s, i) => { if (prev) { const g = gkm(prev, s.j.ll); km += g; t += dmin(g); } else { const g = gkm(home(r.p), s.j.ll); km += g; r.leave = t - dmin(g); } s.arr = t; t += s.m; s.dep = t; s.n = i + 1; prev = s.j.ll; });
-    const g = gkm(prev, home(r.p)); r.km = km + g; r.done = t; r.end = t + dmin(g); r.over = r.done > r.p.f + 5;
-  }
   routes.sort((a, b) => a.iso.localeCompare(b.iso) || a.p.name.localeCompare(b.p.name));
+  for (const r of routes) {
+    const pr = before(r), nx = r.p.away ? R.get(r.p.id + '|' + dayAfter(r.iso)) : null;
+    r.from = pr ? lastOf(pr).j.ll : home(r.p); r.fromHome = !pr; r.fromJ = pr ? lastOf(pr).j : null;
+    r.goesHome = !(nx && nx.stops.length);
+    if (!r.ordered) r.stops = order(r, r.stops);
+    let t = r.p.s, prev = null, km = 0; // at the first job at the start time
+    r.stops.forEach((s, i) => { if (prev) { const g = gkm(prev, s.j.ll); km += g; t += dmin(g); } else { const g = gkm(r.from, s.j.ll); km += g; r.leave = t - dmin(g); } s.arr = t; t += s.m; s.dep = t; s.n = i + 1; prev = s.j.ll; });
+    const g = r.goesHome ? gkm(prev, home(r.p)) : 0; r.km = km + g; r.done = t; r.end = t + dmin(g); r.over = r.done > r.p.f + 5;
+  }
   const unplanned = jobs.filter(j => !at.has(j.k) && !later.includes(j)).concat(noLoc);
   return { days, routes, at, unplanned, later, noLoc };
 }
@@ -159,7 +179,7 @@ function planView(cfg) {
   function run() {
     const ids = Object.keys(PP).filter(id => cfg.roles.includes(PP[id].role)).sort((a, b) => PP[a].name.localeCompare(PP[b].name));
     S.col = {}; ids.forEach((id, i) => { S.col[id] = PLAN_COL[i % PLAN_COL.length]; });
-    S.people = ids.map(id => { const p = PP[id]; return { id, name: p.name, role: p.role, ll: p.lat != null ? [p.lat, p.lon] : null, per: p.per, s: hm(p.start), f: hm(p.fin), works: iso => ppWorks(p, iso) }; });
+    S.people = ids.map(id => { const p = PP[id]; return { id, name: p.name, role: p.role, ll: p.lat != null ? [p.lat, p.lon] : null, per: p.per, s: hm(p.start), f: hm(p.fin), works: iso => ppWorks(p, iso), away: !!p.away }; });
     const from = startDay(), jobs = cfg.jobs({ from, keep: !!opt.keep });
     for (const j of jobs) { const l = S.locks[j.k]; if (l === '-') j.skip = true; else if (l) j.lock = l; }
     S.plan = S.people.length ? planWork({ jobs, people: S.people, from, nDays: 30 }) : null;
@@ -240,14 +260,15 @@ function planView(cfg) {
     S.pts = []; const lines = [];
     rs.forEach(r => {
       const c = S.col[r.p.id], h = r.p.ll || NI_MID;
-      S.pts.push({ lat: h[0], lon: h[1], color: c, home: true, title: r.p.name + ' starts here', html: '<b>' + esc(r.p.name) + '</b><br>Starts here' });
+      if (r.fromHome || r.goesHome) S.pts.push({ lat: h[0], lon: h[1], color: c, home: true, title: r.p.name + ': home', html: '<b>' + esc(r.p.name) + '</b><br>Home' });
+      if (!r.fromHome) S.pts.push({ lat: r.from[0], lon: r.from[1], color: c, home: true, title: r.p.name + ': stayed out near ' + cfg.town(r.fromJ), html: '<b>' + esc(r.p.name) + '</b><br>Carries on from near ' + esc(cfg.town(r.fromJ)) });
       r.stops.forEach(s => S.pts.push({ k: s.j.k, lat: s.j.ll[0], lon: s.j.ll[1], color: c, title: r.p.name + ' ' + s.n + ': ' + cfg.short(s.j), html: '<b>' + esc(r.p.name) + ', stop ' + s.n + '</b> about ' + hhmm(roundTo5(s.arr)) + '<br>' + cfg.stopHtml(s.j) }));
-      lines.push({ color: c, line: [h, ...r.stops.map(s => s.j.ll), h] });
+      lines.push({ color: c, line: [r.from, ...r.stops.map(s => s.j.ll), ...(r.goesHome ? [h] : [])] });
     });
     map.set(S.pts, lines);
     el('Legend').innerHTML = rs.map(r => '<span><i style="background:' + S.col[r.p.id] + '"></i>' + esc(r.p.name) + '</span>').join('') + '<span><i class="hm"></i>Home</span>';
     const idle = S.people.filter(p => p.works(day) && !rs.some(r => r.p.id === p.id)), off = S.people.filter(p => !p.works(day) && ppOffWhy(PP[p.id], day));
-    runs.innerHTML = '<div class="runs">' + rs.map(r => '<section class="run" style="--pc:' + S.col[r.p.id] + '"><header><i></i><b>' + esc(r.p.name) + '</b><span>' + (r.block && r.stops.length === 1 ? esc(r.stops[0].cont ? 'carrying on' : 'all day') : r.stops.length + ' ' + esc(r.stops.length === 1 ? cfg.noun : cfg.nouns)) + ', ' + Math.round(r.km) + ' km, leaves home about ' + hhmm(roundTo5(r.leave)) + ', done about ' + hhmm(roundTo5(r.done)) + (r.over ? ' <span class="warn">after ' + esc(PP[r.p.id].fin) + '</span>' : '') + '</span></header><ol>' +
+    runs.innerHTML = '<div class="runs">' + rs.map(r => '<section class="run" style="--pc:' + S.col[r.p.id] + '"><header><i></i><b>' + esc(r.p.name) + '</b><span>' + (r.block && r.stops.length === 1 ? esc(r.stops[0].cont ? 'carrying on' : 'all day') : r.stops.length + ' ' + esc(r.stops.length === 1 ? cfg.noun : cfg.nouns)) + ', ' + Math.round(r.km) + ' km, ' + (r.fromHome ? 'leaves home about ' : 'carries on from ' + esc(cfg.town(r.fromJ)) + ', leaves about ') + hhmm(roundTo5(r.leave)) + ', done about ' + hhmm(roundTo5(r.done)) + (r.over ? ' <span class="warn">after ' + esc(PP[r.p.id].fin) + '</span>' : '') + (r.goesHome ? ', home about ' + hhmm(roundTo5(r.end)) : ', stays out') + '</span></header><ol>' +
       r.stops.map(s => '<li data-k="' + esc(s.j.k) + '"><span class="t">' + hhmm(roundTo5(s.arr)) + '</span><span class="w">' + cfg.stopHtml(s.j) + (s.cont ? ' <span class="mute">(carrying on)</span>' : '') + (s.j.locked ? ' <span class="mute">(locked)</span>' : '') + '</span>' + (s.j.due ? '<span class="d' + (day > s.j.due ? ' warn' : '') + '">' + esc(cfg.dueWordShort) + ' ' + esc(dayChip(s.j.due)) + '</span>' : '') + '</li>').join('') + '</ol></section>').join('') + '</div>' +
       (idle.length || off.length ? '<p class="sm mute">' + [idle.length ? 'Nothing planned: ' + idle.map(p => esc(p.name)).join(', ') + '.' : '', off.length ? 'Off: ' + off.map(p => esc(p.name) + ' (' + esc(ppOffWhy(PP[p.id], day).toLowerCase()) + ')').join(', ') + '.' : ''].filter(Boolean).join(' ') + '</p>' : '');
   }

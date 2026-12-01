@@ -16,6 +16,7 @@ function ppClean(o) {
       lat: isFinite(p.lat) && p.lat !== null ? +p.lat : null, lon: isFinite(p.lon) && p.lon !== null ? +p.lon : null,
       per: Math.max(1, Math.min(30, Math.round(+p.per || PP_DEF[role].per))),
       start: HM_RE.test(p.start) ? p.start : '08:00', fin: HM_RE.test(p.fin) ? p.fin : '16:30', sat: !!p.sat,
+      away: p.away === undefined ? role !== 'Survey' : !!p.away, // build teams stay out overnight unless told otherwise
       off: (Array.isArray(p.off) ? p.off : []).filter(r => r && ISO_RE.test(r.from) && ISO_RE.test(r.to) && r.from <= r.to)
         .map(r => Object.assign({ from: r.from, to: r.to }, r.why ? { why: String(r.why).slice(0, 40) } : {})).slice(0, 200)
     };
@@ -70,7 +71,7 @@ function peopleList(el, roles, opts) {
       ids.map(id => {
         const p = PP[id];
         return '<tr data-pid="' + id + '"><td><b>' + esc(p.name) + '</b>' + (roles.length > 1 ? '<div class="sub">' + esc(PP_ROLES[p.role]) + '</div>' : '') + '</td>' +
-          '<td>' + (p.home ? esc(p.home) : '<span class="warn">Not set</span>') + (p.home && p.lat == null ? '<div class="sub warn">Place not found</div>' : '') + '<div class="sub">First job ' + esc(p.start) + ', done by ' + esc(p.fin) + (p.sat ? ', Saturdays too' : '') + '</div></td>' +
+          '<td>' + (p.home ? esc(p.home) : '<span class="warn">Not set</span>') + (p.home && p.lat == null ? '<div class="sub warn">Place not found</div>' : '') + '<div class="sub">First job ' + esc(p.start) + ', done by ' + esc(p.fin) + (p.sat ? ', Saturdays too' : '') + (p.away ? ', stays out overnight' : '') + '</div></td>' +
           '<td class="n">' + p.per + '</td>' +
           '<td><div class="pday">' + days.map(d => { const why = ppOffWhy(p, d), x = SH.fromIso(d); return '<button type="button" class="pd' + (why ? ' off' : '') + (d === T ? ' now' : '') + '" data-day="' + d + '" aria-pressed="' + !!why + '" title="' + esc(SH.fmt(x) + (why ? ': ' + why + '. Tap to put them back on.' : ': working. Tap to book them off.')) + '"><span>' + x.toLocaleDateString('en-GB', { weekday: 'narrow', timeZone: 'UTC' }) + '</span>' + x.getUTCDate() + '</button>'; }).join('') + '</div>' +
           (() => { const up = (p.off || []).filter(r => r.to >= T && r.to > days[days.length - 1]); return up.length ? '<div class="sub">Also off: ' + up.slice(0, 3).map(r => esc(fmtRange(r))).join(', ') + (up.length > 3 ? ' and more' : '') + '</div>' : ''; })() + '</td>' +
@@ -119,7 +120,7 @@ function ppEdit(id) {
   ppEditing = id;
   const f = $('#ppF');
   $('#ppH').textContent = p.name;
-  f.pName.value = p.name; f.pRole.value = p.role; f.pHome.value = p.home; f.pPer.value = p.per; f.pStart.value = p.start; f.pFin.value = p.fin; f.pSat.checked = p.sat;
+  f.pName.value = p.name; f.pRole.value = p.role; f.pHome.value = p.home; f.pPer.value = p.per; f.pStart.value = p.start; f.pFin.value = p.fin; f.pSat.checked = p.sat; f.pAway.checked = p.away;
   $('#ppPerL').textContent = p.role === 'Survey' ? 'Surveys a day, at most' : 'Jobs a day, at most';
   const t1 = SH.iso(SH.addWork(SH.today(), 1));
   f.oFrom.value = t1; f.oTo.value = t1; f.oWhy.value = 'Holiday';
@@ -150,7 +151,7 @@ function ppOffList() {
     const p = PP[ppEditing]; if (!p) return;
     const home = f.pHome.value.trim();
     if (home !== p.home) { const r = home ? await ppLocate(home) : null; p.lat = r ? r.lat : null; p.lon = r ? r.lon : null; if (home && !r) toast('Couldn\'t find "' + home + '". Check the postcode.'); }
-    Object.assign(p, { name: f.pName.value.trim() || p.name, role: f.pRole.value, home, per: +f.pPer.value || p.per, start: f.pStart.value || p.start, fin: f.pFin.value || p.fin, sat: f.pSat.checked });
+    Object.assign(p, { name: f.pName.value.trim() || p.name, role: f.pRole.value, home, per: +f.pPer.value || p.per, start: f.pStart.value || p.start, fin: f.pFin.value || p.fin, sat: f.pSat.checked, away: f.pAway.checked });
     PP[ppEditing] = ppClean({ x: p }).x; savePP(); dlg.close(); toast('Saved ' + p.name);
   });
 })();

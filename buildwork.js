@@ -24,6 +24,7 @@
     statusPts: () => (BW.view || []).filter(hasLL).map(r => ({ k: r.ist + '|' + r.teams[0], lat: r.lat, lon: r.lon, color: STATUS_COL[r.state], title: r.ist + ' ' + r.town, html: '<b>' + esc(r.ist) + '</b><br>' + esc(r.cust) + '<br>' + addr(r) + '<br>Required by <b>' + esc(SH.fmt(r.req)) + '</b> (' + esc(leftTxt(r)) + ')<br>Planned in Dynamics: ' + planTxt(r) + '<br>' + r.items.map(i => esc((i.code ? i.code + ' ' : '') + i.what + (i.qty !== 1 ? ' ×' + i.qty : ''))).join('<br>') })),
     statusLegend: () => ['over', 'today', 'soon', 'ok'].map(k => '<span><i style="background:' + STATUS_COL[k] + '"></i>' + STATE[k] + (k === 'soon' ? ' (5 working days)' : '') + '</span>').join(''),
     short: j => j.r.ist + ' ' + TEAMWORD[j.team].toLowerCase() + ', ' + j.r.town,
+    town: j => j ? titleCase(j.r.town) : '',
     stopHtml: j => '<b>' + esc(j.r.ist) + '</b> ' + esc(titleCase(j.r.town)) + ', ' + esc([j.r.num, titleCase(j.r.street)].filter(Boolean).join(' ')) + ' <span class="mute">' + esc(j.r.pc) + '</span><div class="sub">' + esc(itemsTxt(j.its)) + ', about ' + (Math.round(j.mins / 30) / 2) + ' h</div>',
     text: j => j.r.ist + ' ' + [j.r.num, titleCase(j.r.street), titleCase(j.r.town)].filter(Boolean).join(' ') + ' ' + j.r.pc + ': ' + itemsTxt(j.its),
     rowHeads: ['Task', 'Work', 'Hours (about)', 'Customer', 'Address', 'Post code', 'Required by'],
@@ -69,7 +70,12 @@
   $('#bwPoleT').addEventListener('input', e => { const i = e.target.closest('[data-ist]'); if (!i) return; const a = SIZES[i.dataset.ist] = SIZES[i.dataset.ist] || []; a[+i.dataset.n] = i.value.trim(); LS.set('ew.polesizes', SIZES); poleCountText(); });
   const f5 = v => v.toFixed(5);
   const gmap = ll => 'https://www.google.com/maps/search/?api=1&query=' + f5(ll[0]) + ',' + f5(ll[1]);
-  const gdir = r => { const pts = r.stops.map(s => f5(s.j.ll[0]) + ',' + f5(s.j.ll[1])), way = pts.slice(0, -1); return 'https://www.google.com/maps/dir/?api=1' + (r.p.ll ? '&origin=' + f5(r.p.ll[0]) + ',' + f5(r.p.ll[1]) : '') + '&destination=' + pts[pts.length - 1] + (way.length ? '&waypoints=' + way.join('%7C') : '') + '&travelmode=driving'; };
+  // The day's run in Google Maps: from home (or last night's stop) through each job, and home again if the run ends that day
+  const gdir = r => {
+    const ll = v => f5(v[0]) + ',' + f5(v[1]), pts = r.stops.map(s => ll(s.j.ll)), home = r.p.ll ? ll(r.p.ll) : '';
+    const dest = r.goesHome && home ? home : pts[pts.length - 1], way = r.goesHome && home ? pts : pts.slice(0, -1);
+    return 'https://www.google.com/maps/dir/?api=1' + (r.fromHome ? (home ? '&origin=' + home : '') : '&origin=' + ll(r.from)) + '&destination=' + dest + (way.length ? '&waypoints=' + way.join('%7C') : '') + '&travelmode=driving';
+  };
   async function polePdf() {
     const rs = poleRoutes(); if (!rs.length) { toast('There\'s no poling planned' + (ctl.day() ? ' on that day' : '') + '.'); return; }
     const btn = $('#bwPolePdf'); btn.disabled = true; toast('Making the PDF, with a map of each run…');
@@ -88,7 +94,7 @@
     }
     // A map of one or more runs, with each run's line and numbered stops drawn on top
     async function mapBlock(y, h, runs) {
-      const pts = []; runs.forEach(({ r }) => { if (r.p.ll) pts.push(r.p.ll); r.stops.forEach(s => pts.push(s.j.ll)); });
+      const pts = []; runs.forEach(({ r }) => { if (r.p.ll && (r.fromHome || r.goesHome)) pts.push(r.p.ll); pts.push(r.from); r.stops.forEach(s => pts.push(s.j.ll)); });
       const shot = await PDFMAP.shot(pts, 1000, Math.round(1000 * h / CW));
       let proj;
       if (shot) { doc.image(shot.img, M, y, CW); proj = shot.proj; }
@@ -99,9 +105,10 @@
       }
       doc.rect(M, y, CW, h, { stroke: '#c9ccd8', w: 0.6 });
       const P = ll => { const [fx, fy] = proj(ll); return [M + fx * CW, y + fy * h]; };
-      runs.forEach(({ r, color }) => doc.poly([r.p.ll, ...r.stops.map(s => s.j.ll)].filter(Boolean).map(P), { w: 2.2, color }));
+      runs.forEach(({ r, color }) => doc.poly([r.from, ...r.stops.map(s => s.j.ll), ...(r.goesHome && r.p.ll ? [r.p.ll] : [])].map(P), { w: 2.2, color }));
       const homes = new Set();
-      runs.forEach(({ r }) => { if (!r.p.ll || homes.has(r.p.id)) return; homes.add(r.p.id); const [hx, hy] = P(r.p.ll); doc.rect(hx - 5, hy - 5, 10, 10, { fill: '#ffffff', stroke: NAVY, w: 1.6 }); doc.text(hx + 8, hy - 5, r.p.name + ' (home)', { size: 7.5, bold: true, color: NAVY }); });
+      runs.forEach(({ r }) => { if (!r.p.ll || homes.has(r.p.id) || !(r.fromHome || r.goesHome)) return; homes.add(r.p.id); const [hx, hy] = P(r.p.ll); doc.rect(hx - 5, hy - 5, 10, 10, { fill: '#ffffff', stroke: NAVY, w: 1.6 }); const ht = r.p.name + ' (home)', htw = doc.width(ht, 7.5, true); doc.text(hx + 8 + htw > R - 4 ? hx - 8 - htw : hx + 8, hy - 5, ht, { size: 7.5, bold: true, color: NAVY }); });
+      if (runs.length === 1 && !runs[0].r.fromHome) { const r = runs[0].r, [sx, sy] = P(r.from); doc.rect(sx - 5, sy - 5, 10, 10, { fill: '#ffffff', stroke: NAVY, w: 1.6 }); const st = 'Start: stayed out near ' + titleCase(r.fromJ.r.town), stw = doc.width(st, 7.5, true); doc.text(sx + 8 + stw > R - 4 ? sx - 8 - stw : sx + 8, sy + 3, st, { size: 7.5, bold: true, color: NAVY }); }
       runs.forEach(({ r, color, label }) => r.stops.forEach(s => { const [px, py] = P(s.j.ll), t = label(r, s), tw = doc.width(t, 8, true), rad = Math.max(7.5, tw / 2 + 3); doc.circleS(px, py, rad, { fill: color, stroke: '#ffffff', w: 1.4 }); doc.text(px - tw / 2, py - 4.2, t, { size: 8, bold: true, color: '#ffffff' }); }));
       if (shot) doc.text(M, y + h + 3, shot.credit, { size: 6.5, color: MUTE });
       return y + h + 24;
@@ -139,8 +146,8 @@
         doc.text(M, y, longDay(r.iso), { size: 18, bold: true, color: INK }); y += 25;
         const poles = r.stops.filter(s => !s.cont).reduce((n, s) => n + poleCount(s.j), 0);
         doc.text(M, y, r.p.name + ' · ' + r.stops.length + ' job' + (r.stops.length === 1 ? '' : 's') + ' · ' + poles + ' pole' + (poles === 1 ? '' : 's') + ' · about ' + Math.round(r.km) + ' km driving', { size: 11, color: INK }); y += 15;
-        doc.text(M, y, 'Leave home about ' + hhmm(roundTo5(r.leave)) + ' · first job ' + hhmm(roundTo5(r.stops[0].arr)) + ' · done about ' + hhmm(roundTo5(r.done)), { size: 10, color: MUTE });
-        const lt = 'Open the whole run in Google Maps', lw = doc.width(lt, 10, true); doc.text(R - lw, y, lt, { size: 10, bold: true, color: BLUE, underline: true }); doc.link(R - lw, y - 3, lw, 16, gdir(r)); y += 18;
+        doc.text(M, y, (r.fromHome ? 'Leave home about ' : 'Carry on from ' + titleCase(r.fromJ.r.town) + ', leave about ') + hhmm(roundTo5(r.leave)) + ' · first job ' + hhmm(roundTo5(r.stops[0].arr)) + ' · done about ' + hhmm(roundTo5(r.done)) + (r.goesHome ? ' · home about ' + hhmm(roundTo5(r.end)) : ' · stay out'), { size: 10, color: MUTE });
+        y += 15; const lt = 'Open the whole run in Google Maps', lw = doc.text(M, y, lt, { size: 10, bold: true, color: BLUE, underline: true }); doc.link(M, y - 3, lw, 16, gdir(r)); y += 18;
         y = await mapBlock(y, 230, [{ r, color: BLUE, label: (r, s) => String(s.n) }]);
         for (const s of r.stops) {
           const j = s.j, n = s.cont ? 0 : poleCount(j), sz = SIZES[j.r.ist] || [], civ = j.r.items.filter(i => i.team !== 'Poling'), x = M + 34, tw = R - x;

@@ -15,6 +15,7 @@
     statusPts: () => (SV.view || []).filter(hasLL).map(r => ({ k: r.ist, lat: r.lat, lon: r.lon, color: STATUS_COL[r.state], title: r.ist + ' ' + r.town, html: '<b>' + esc(r.ist) + '</b> · ' + esc(r.ord) + '<br>' + esc(r.cust) + '<br>' + addr(r) + '<br>SLA due <b>' + esc(SH.fmt(r.due)) + '</b> (' + esc(leftTxt(r) || STATE[r.state]) + ')<br>Booked: ' + bookTxt(r) })),
     statusLegend: () => ['over', 'today', 'soon', 'ok', 'done'].map(k => '<span><i style="background:' + STATUS_COL[k] + '"></i>' + STATE[k] + '</span>').join(''),
     short: j => j.r.ist + ' ' + j.r.town,
+    town: j => j ? titleCase(j.r.town) : '',
     stopHtml: j => '<b>' + esc(j.r.ist) + '</b> ' + esc(titleCase(j.r.town)) + ', ' + esc([j.r.num, titleCase(j.r.street)].filter(Boolean).join(' ')) + ' <span class="mute">' + esc(j.r.pc) + '</span>',
     text: j => j.r.ist + ' ' + [j.r.num, titleCase(j.r.street), titleCase(j.r.town)].filter(Boolean).join(' ') + ' ' + j.r.pc + ' (' + j.r.cust + ')',
     rowHeads: ['Survey', 'ORD', 'Customer', 'Address', 'Post code', 'SLA due'],

@@ -17,6 +17,8 @@ Add your surveyors on **Surveys**, and your poling and civils teams on **Build w
 - the most urgent first (against the SLA or the required date), then grouped by area;
 - within each person's day (at their first job by the start time, last job done by the finish time), their limit a day, and their days off.
 
+Build teams stay out overnight: each day carries on from where they finished the day before, and they go home when the run is done, before a day off and at the weekend. Untick "Stays out overnight" in a team's Edit window to bring them home every night.
+
 Surveys already booked keep their day. Build work already planned keeps its day, unless that's after the required date. Change who or which day in the table, and that job is locked while the rest is re-planned. Poles go to poling teams and everything else to civils; set how long each work item takes in the **Work to do** table.
 
 Each plan has three buttons:
