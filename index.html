@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Planning · Electricityworx</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<meta name="theme-color" content="#08082A">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="brand.css">
+<link rel="stylesheet" href="pages.css">
+<meta name="robots" content="noindex">
+</head>
+<body>
+<header class="appbar">
+ <div class="appbar-in">
+  <a class="brand" href="#orders" aria-label="Electricityworx planning, orders"><img class="logo" src="logo.png" alt="Electricityworx" width="184" height="38"><span class="prod">Planning</span></a>
+  <nav class="tabs" aria-label="Pages"><a href="#orders" data-tab="orders">Orders</a><a href="#surveys" data-tab="surveys">Surveys</a><a href="#build" data-tab="build">Build work</a><a href="#forecast" data-tab="forecast">Install forecast</a><a href="#timeoff" data-tab="timeoff">Time off</a></nav>
+  <button class="teampill" id="teamB" type="button" aria-haspopup="dialog" hidden>Team sharing</button>
+ </div>
+</header>
+<div class="tabpane" id="pane-orders" data-pane="orders">
+<nav class="nav subnav" aria-label="Orders sections"><div class="subnav-in"><a href="#home">Today</a><a href="#mapsec" data-need hidden>Map</a><a href="#jobsSec" data-need hidden>All jobs</a><a href="#crews">Crews</a><a href="#rules">Rules</a></div></nav>
+<section class="hero" id="home">
+ <canvas id="fibre" aria-hidden="true"></canvas>
+ <div class="hero-in">
+  <div class="hero-copy">
+   <p class="hero-date" id="heroDate"></p>
+   <h1 id="heroH">Plan tomorrow's fibre runs</h1>
+   <p class="lede" id="heroL"></p>
+   <div class="hstats" id="heroStats" hidden>
+    <div class="hstat"><b id="hsJobs">–</b><span>jobs</span></div>
+    <div class="hstat"><b id="hsCrews">–</b><span>crews working</span></div>
+    <div class="hstat"><b id="hsMv">–</b><span>changes suggested</span></div>
+    <div class="hstat" id="hsLastB"><b id="hsLast">–</b><span id="hsLastL">latest last job</span></div>
+   </div>
+   <div class="loaders">
+   <label class="drop" id="drop" tabindex="0">
+    <input type="file" id="file" accept=".xlsx" hidden>
+    <strong id="dropT">Drop the export here</strong>
+    <span id="dropS" class="mute">or choose the .xlsx file</span>
+   </label>
+   <div class="frow"><button class="btn" id="bFail">Add yesterday's fail report</button><span id="failS" class="sm mute"></span><input type="file" id="failF" accept=".xlsx,.csv" hidden></div>
+  </div>
+   <div id="days" class="chips" hidden></div>
+  </div>
+ </div>
+ <ol class="flow" id="flow" aria-label="This morning's steps">
+  <li><button type="button" data-step="load" data-num="1"><span class="n">1</span><b>Load the export</b><span class="s" id="fs1"></span></button></li>
+  <li><button type="button" data-step="notes" data-num="2"><span class="n">2</span><b>Sort desk notes</b><span class="s" id="fs2"></span></button></li>
+  <li><button type="button" data-step="off" data-num="3"><span class="n">3</span><b>Check who's off</b><span class="s" id="fs3"></span></button></li>
+  <li><button type="button" data-step="moves" data-num="4"><span class="n">4</span><b>Review the runs</b><span class="s" id="fs4"></span></button></li>
+  <li><button type="button" data-step="dl" data-num="5"><span class="n">5</span><b>Download for Dynamics</b><span class="s" id="fs5"></span></button></li>
+ </ol>
+</section>
+
+<main id="out" hidden>
+ <section class="band sum">
+  <div class="wrap">
+   <div class="big" id="saveKm">–</div><div id="saveL">less driving</div>
+   <div class="pm"><span class="sm mute">Plan for</span><div class="seg" role="group" aria-label="What to plan for"><button data-pm="fewest" aria-pressed="true">Fewer changes</button><button data-pm="best" aria-pressed="false">Most efficient runs</button></div><span class="sm mute" id="pmNote"></span></div>
+   <p id="sumLine" class="mute"></p><p id="sumLine2" class="mute"></p><p id="sumLine3" class="mute" style="margin:2px 0 0"></p><p id="ttBan" class="sm" style="margin:6px 0 0" hidden></p>
+   <div class="fb" id="failBox" hidden></div>
+   <div class="acts">
+    <button class="btn pri" id="bX">Download file for Dynamics</button>
+    <button class="btn" id="bCopy">Copy list of moves</button>
+    <button class="btn" id="bCsv">Download moves (CSV)</button>
+    <button class="btn" id="bReset" hidden>Clear my changes</button>
+   </div>
+   <div class="conf" id="gate" hidden style="margin-top:12px"><span id="gateT"></span><div class="dlgacts"><button class="btn" id="gateR">Review desk notes</button><button class="btn danger" id="gateY">Download anyway</button><button class="btn" id="gateN">Cancel</button></div></div>
+   <div class="nb" id="noteBan" hidden><span id="noteBanT"></span><button class="btn" id="bNotes">Review desk notes</button></div>
+   <p id="dlNote" class="sm mute" hidden style="margin:10px 0 0"></p>
+  </div>
+ </section>
+
+ <section class="band work" id="mapsec">
+  <div class="wrap grid">
+   <div class="mapbox">
+    <div class="mapbar">
+     <div class="seg" role="group" aria-label="Map colours"><button data-mode="moves" aria-pressed="true">Moves</button><button data-mode="crews" aria-pressed="false">Crew colours</button></div>
+     <div class="seg" role="group" aria-label="Which runs to show"><button data-runs="new" aria-pressed="true">New runs</button><button data-runs="old" aria-pressed="false">Old runs</button></div>
+     <div class="seg" role="group" aria-label="Work order types on the map"><button data-wt="main" aria-pressed="true">Main</button><button data-wt="add" aria-pressed="true">Add-ons</button><button data-wt="svc" aria-pressed="true">Service</button></div>
+     <div class="cfw"><button class="cfb" id="cfB" aria-expanded="false" aria-controls="cfP">Crews: all</button>
+      <div class="cfp" id="cfP" hidden><div class="qb"><button data-cq="all">Show all</button><button data-cq="none">Hide all</button><button data-cq="Direct">Direct staff</button><button data-cq="Contractor">Contractors</button></div><div class="cfl" id="cfL"></div></div></div>
+     <span class="finfo" id="fInfo" hidden></span>
+    </div>
+    <div class="map" id="map" aria-label="Map of the day's jobs">
+     <div class="tiles" id="tiles"><div id="bgmap"></div></div>
+     <svg id="ov" aria-hidden="true"></svg>
+     <div class="mctl"><button id="zIn" aria-label="Zoom in">+</button><button id="zOut" aria-label="Zoom out">−</button><button id="zFit" aria-label="Fit all jobs" style="font-size:13px">Fit</button></div>
+     <div class="note" id="mapNote" hidden>The map background couldn't load here, so towns are shown for reference.</div>
+     <div class="pickbar" id="pickBar" hidden><span id="pickT"></span><button id="pickX">Cancel</button></div>
+     <div class="tip" id="tip" hidden></div>
+     <div class="attr" id="attr" hidden><a href="https://openfreemap.org">OpenFreeMap</a> <a href="https://www.openmaptiles.org/">© OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a></div>
+    </div>
+    <div class="jobbox" id="jobBox" hidden>
+     <div id="jbT"></div><div id="jbW"></div>
+     <div class="acts2"><select class="give" id="jbSel" aria-label="Give this job to another crew"></select><button class="keep btn" id="jbKeep">Keep</button><button class="btn" id="jbUndo">Undo my change</button><button class="btn" id="jbX">Close</button></div>
+    </div>
+    <div class="crewbox" id="crewBox" hidden>
+     <div class="hd"><h3 id="cbH"></h3><span class="mvact"><button class="btn" id="cbLock">Lock his booked jobs</button><button class="btn" id="cbCopy">Copy list</button><button class="btn" id="cbX">Close</button></span></div>
+     <p class="sm mute" id="cbS" style="margin:4px 0 0"></p>
+     <div class="scroll" style="overflow-x:auto"><table class="cbt" id="cbT"></table></div>
+     <p class="sm mute" id="cbOut" style="margin:8px 0 0"></p>
+    </div>
+    <div class="legend" id="legMoves">
+     <span><svg width="14" height="14"><circle cx="7" cy="7" r="4.5" fill="currentColor"/></svg>Job</span>
+     <span><svg width="16" height="14"><path d="M8 1L15 13H1Z" fill="currentColor"/></svg>Failed before</span>
+     <span><svg width="14" height="14"><path d="M7 1L13 7L7 13L1 7Z" fill="currentColor"/></svg>Service call</span>
+     <span><svg width="18" height="18"><circle cx="9" cy="9" r="7" fill="none" stroke="var(--red)" stroke-width="2.5"/></svg>Suggested move</span>
+     <span><svg width="26" height="10"><line x1="1" y1="5" x2="25" y2="5" stroke="var(--red)" stroke-width="3"/></svg>Selected crew, new run</span>
+     <span><svg width="26" height="10"><line x1="1" y1="5" x2="25" y2="5" stroke="var(--route)" stroke-width="2" stroke-dasharray="5 4"/></svg>Their old run</span>
+    </div>
+    <div id="legCrews" hidden><div class="lgc" id="legList"></div><p class="sm mute" style="margin:8px 0 0">Click a crew to show just them: their old run dashed, their new run solid. Some colours are close, so hover over a job to see whose it is.</p></div>
+   </div>
+   <div class="moves">
+    <h2 id="mvH">Suggested moves</h2>
+    <p class="sm mute">Click a move to see it on the map. To move a job yourself, use "Give to" on a move, or click any job on the map. Everything else re-plans around your choices.</p>
+    <form class="find" id="findF"><input type="search" id="findJob" placeholder="Find a job: WO number, street or town" aria-label="Find a job"><button class="btn" type="submit">Find</button></form>
+    <div id="moves"></div>
+   </div>
+  </div>
+ </section>
+</main>
+
+<section class="band" id="jobsSec" hidden>
+ <div class="wrap crewswrap">
+  <div class="head">
+   <div><h2 id="jtH">All jobs</h2><p class="mute" style="margin:0">Change the engineer on any job to give it to them. Your choice is locked, and every run is re-planned around it. Untick "Locked" to let the tool decide again. Click a heading to sort.</p></div>
+  </div>
+  <div class="jtbar">
+   <input type="search" id="jtQ" placeholder="Search WO, ORD, street or town" aria-label="Search jobs">
+   <select id="jtCrew" aria-label="Show jobs for"><option value="">All engineers</option></select>
+   <select id="jtType" aria-label="Work order type"><option value="">All types</option><option value="main">Main installs</option><option value="int">Internal installs</option><option value="add">Add-ons</option><option value="svc">Service calls</option></select>
+   <select id="jtShow" aria-label="Which jobs"><option value="">All jobs</option><option value="chg">Changed from booking</option><option value="lock">Locked</option><option value="note">With a desk note</option></select>
+   <span class="sm mute" id="jtN"></span>
+  </div>
+  <div class="jtwrap"><table id="jobT"></table></div>
+ </div>
+</section>
+
+<section class="band" id="crews">
+ <div class="wrap crewswrap">
+  <div class="head">
+   <div><h2>Crews</h2><p class="mute" style="margin:0">Everyone on an export is added automatically. Type each crew's home postcode so their runs start from home. Set what each crew can do, book time off and remove anyone who's left. It all saves automatically on this computer, and is shared with your team when you're signed in to team sharing.</p></div>
+   <div class="acts"><button class="btn pri" id="bAdd">Add crew</button><button class="btn" id="bBack">Back up crew list</button><button class="btn" id="bLoadB">Load backup</button><input type="file" id="impF" accept=".json,application/json" hidden></div>
+  </div>
+  <div class="scroll"><table id="crewT"></table></div>
+ </div>
+</section>
+
+<section class="band" id="fails" style="padding-top:0">
+ <div class="wrap">
+  <div class="head">
+   <div><h2>Fail history</h2><p class="mute" style="margin:0">Add the previous day's fail report each morning. Any job rebooked after a fail is flagged, and the trends build up here. Saved on this computer.</p></div>
+   <div class="acts"><button class="btn" id="bFail2">Add a fail report</button><button class="btn danger" id="bFailClr">Clear history</button></div>
+  </div>
+  <div class="conf" id="failConf" hidden><span>Clear every saved fail? This can't be undone.</span><div class="dlgacts"><button class="btn danger" id="bFailY">Clear</button><button class="btn" id="bFailN">Keep them</button></div></div>
+  <div id="trends"></div>
+ </div>
+</section>
+
+<section class="band" style="padding-top:0">
+ <div class="wrap">
+  <details id="rules" open>
+   <summary>Rules</summary>
+   <div class="rules">
+    <h3>Workload</h3>
+    <label>Most jobs per crew (unless set on the crew) <input type="number" id="sMax" min="1" max="20"></label>
+    <label>Top up light crews to at least (jobs) <input type="number" id="sFill" min="0" max="20"></label>
+    <label>How hard to top them up <select id="sFillW"><option value="0">Don't top up</option><option value="15">A little (up to ~15 km extra a job)</option><option value="40">Quite hard (up to ~40 km a job)</option><option value="100">As hard as possible</option></select></label>
+    <label>Never take a crew below (jobs) <input type="number" id="sMin" min="0" max="20"></label>
+    <label>Crews with no jobs on the export can be given work <span class="tick"><input type="checkbox" id="sIdle"></span></label>
+    <label>Most cable per crew (m, blank = no limit) <input type="number" id="sMetres" min="0" step="10"></label>
+    <h3>Job times</h3>
+    <label>Add-on, internal install or P&amp;P (minutes) <input type="number" id="sAddMin" min="0" step="5"></label>
+    <label>Service call (minutes) <input type="number" id="sSvcMin" min="0" step="5"></label>
+    <label>Install up to this length (m) <input type="number" id="sUpTo" min="0" step="10"></label>
+    <label>Green (Acorn) install takes (minutes) <input type="number" id="sInstMin" min="0" step="5"></label>
+    <label>White/Grey (Stratum) install takes (minutes) <input type="number" id="sInstMinS" min="0" step="5"></label>
+    <label>Then add (minutes) <input type="number" id="sStepMin" min="0" step="5"></label>
+    <label>for every further (m), or part of it <input type="number" id="sStepM" min="1" step="10"></label>
+    <label>Average driving speed (km/h) <input type="number" id="sSpeed" min="10" max="120" step="5"></label>
+    <h3>Working day</h3>
+    <label>Crews leave home at <input type="time" id="sStart"></label>
+    <label>Aim to finish the last job by (blank = no limit) <input type="time" id="sFinish"></label>
+    <label>Longest drive from home to a job (minutes, blank = no limit) <input type="number" id="sMaxDrive" min="0" step="5"></label>
+    <label>Any crew can take White/Grey jobs shorter than (m) <input type="number" id="sAnyZ" min="0" step="5"></label>
+    <label>Give add-ons and internal installs to add-on crews first <span class="tick"><input type="checkbox" id="sPP"></span></label>
+    <h3>Priorities</h3>
+    <label>Direct staff get the best runs first <select id="sDirect"><option value="1">No, treat everyone the same</option><option value="2">Yes</option><option value="4">Yes, strongly</option></select></label>
+    <h3>Moves</h3>
+    <label>Only suggest a move that saves at least (km) <input type="number" id="sMove" min="0" max="100" step="1"></label>
+    <label>Road distance is roughly straight line × <input type="number" id="sRoad" min="1" max="2" step="0.05"></label>
+    <label>Leave internal installs (lead in complete) where they are <span class="tick"><input type="checkbox" id="sLead"></span></label>
+    <h3>Road distances (TomTom)</h3>
+    <label>TomTom API key <input type="text" id="ttKey" autocomplete="off" spellcheck="false" placeholder="Paste your key" style="width:15em"></label>
+    <label>Use road distances from TomTom <span class="tick"><input type="checkbox" id="ttOn"></span></label>
+    <label>Stop at this many lookups a day <input type="number" id="ttCap" min="0" step="100"></label>
+    <p class="sm mute" id="ttStat" style="grid-column:1/-1;margin:0"></p>
+   </div>
+   <div class="zm"><h3 style="width:100%">Zones</h3><p class="sm mute" style="width:100%;margin:0">The export's Zone column uses colours. Green is Acorn, and White and Grey are Stratum. Change these if that ever changes.</p><div id="zmap" class="zm"></div></div>
+   <p class="sm mute" style="margin-top:14px">A crew's own "Max jobs" is a firm limit. The general limit only stops anyone being given more than they already have. Driving is counted as a round trip from where each crew starts. If you haven't set a start, the tool uses the job nearest the middle of their patch that day. With TomTom switched on, distances between nearby jobs are real road distances. Anything TomTom hasn't measured is estimated as a straight line (going round the loughs) × the road figure above.</p>
+  </details>
+ </div>
+</section>
+
+<section class="band how">
+ <div class="wrap">
+  <h2>Using it each morning</h2>
+  <ol class="steps">
+   <li><b>Export</b><br>In Dynamics, open the scheduled bookings view and use Export to Excel, as you do for My Maps.</li>
+   <li><b>Load</b><br>Drop the file above. Anyone new on it is added to your crew list. Check who's off.</li>
+   <li><b>Review</b><br>Keep any job you don't want moved. Then download the file for Dynamics. It's the same file with only the Assigned Engineer column changed.</li>
+   <li><b>Import</b><br>In Dynamics, use Import from Excel on the same view and pick that file. Try it with one job the first time to check the crew's schedule updates.</li>
+  </ol>
+  <p class="sm mute" style="margin-top:16px">Everything happens in this browser. The file isn't uploaded anywhere. If you switch on TomTom, only job locations (latitude and longitude) are sent to TomTom to measure road distances, never names or addresses.</p>
+ </div>
+</section>
+
+</div>
+<div class="tabpane" id="pane-surveys" data-pane="surveys" hidden>
+ <section class="pagehead">
+  <div class="ph-in">
+   <div class="ph-copy">
+    <h1>Surveys</h1>
+    <p class="ph-lede" id="svLede">Every survey waiting to be done, with its SLA counted from the day Fibrus authorised it.</p>
+   </div>
+   <div class="ph-load">
+    <label class="btn pri filebtn">Load the survey export<input type="file" id="svFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label>
+    <p class="ph-file" id="svFileS">From Dynamics: Active Installation Sub Tasks, Survey Required view, Export to Excel.</p>
+   </div>
+  </div>
+  <div class="ph-stats" id="svStats" hidden></div>
+ </section>
+ <div class="pagebody">
+  <div class="empty" id="svEmpty"><p><b>No survey export loaded yet.</b> Drop the file anywhere on this page, or use "Load the survey export". It's read on this computer and isn't saved or shared.</p></div>
+  <div id="svBody" hidden>
+   <div class="pb-tools">
+    <input type="search" id="svQ" placeholder="Search IST, ORD, customer, street, town or OLT" aria-label="Search surveys">
+    <select id="svShow" aria-label="Which surveys"><option value="">All open surveys</option><option value="over">Over SLA</option><option value="today">Due today</option><option value="soon">Due in the next 2 working days</option><option value="nobook">Not booked</option><option value="late">Booked after the SLA</option><option value="done">With an outcome</option></select>
+    <label class="pb-opt">SLA <input type="number" id="svSla" min="1" max="30" step="1" aria-label="SLA in days"> days</label>
+    <select id="svCount" aria-label="How SLA days are counted"><option value="work">working days (Mon–Fri, not bank holidays)</option><option value="cal">calendar days</option></select>
+    <button type="button" class="btn" id="svCopy">Copy list</button>
+   </div>
+   <div class="pb-map" id="svMap" aria-label="Map of surveys"></div>
+   <div class="pb-legend" id="svLegend"></div>
+   <div class="pb-table"><table class="dtable" id="svT"></table></div>
+  </div>
+ </div>
+</div>
+
+<div class="tabpane" id="pane-build" data-pane="build" hidden>
+ <section class="pagehead">
+  <div class="ph-in">
+   <div class="ph-copy">
+    <h1>Build work</h1>
+    <p class="ph-lede" id="bwLede">Poles and civils that have to be done before an install can go ahead, against the date Fibrus needs them by.</p>
+   </div>
+   <div class="ph-load">
+    <label class="btn pri filebtn">Load the build work export<input type="file" id="bwFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label>
+    <p class="ph-file" id="bwFileS">From Dynamics: Build work required view, Export to Excel.</p>
+   </div>
+  </div>
+  <div class="ph-stats" id="bwStats" hidden></div>
+ </section>
+ <div class="pagebody">
+  <div class="empty" id="bwEmpty"><p><b>No build work export loaded yet.</b> Drop the file anywhere on this page, or use "Load the build work export". It's read on this computer and isn't saved or shared.</p></div>
+  <div id="bwBody" hidden>
+   <h2 class="pb-h">Work to do</h2>
+   <div class="pb-table"><table class="dtable" id="bwSum"></table></div>
+   <div class="pb-tools">
+    <input type="search" id="bwQ" placeholder="Search IST, customer, street, town or work" aria-label="Search build work">
+    <select id="bwShow" aria-label="Which tasks"><option value="">All tasks</option><option value="over">Past the required date</option><option value="soon">Required in the next 5 working days</option><option value="noplan">Not planned</option><option value="late">Planned after the required date</option></select>
+    <select id="bwTeam" aria-label="Team"><option value="">Poling and civils</option><option value="Poling">Poling</option><option value="Civils">Civils</option></select>
+    <button type="button" class="btn" id="bwCopy">Copy list</button>
+   </div>
+   <div class="pb-map" id="bwMap" aria-label="Map of build work"></div>
+   <div class="pb-legend" id="bwLegend"></div>
+   <div class="pb-table"><table class="dtable" id="bwT"></table></div>
+  </div>
+ </div>
+</div>
+
+<div class="tabpane" id="pane-forecast" data-pane="forecast" hidden>
+ <section class="pagehead">
+  <div class="ph-in">
+   <div class="ph-copy">
+    <h1>Install forecast</h1>
+    <p class="ph-lede" id="fcLede">Fibrus's forecast for the month against the crews you have on the install forecast sheet.</p>
+   </div>
+   <div class="ph-load">
+    <label class="btn pri filebtn">Load the install forecast sheet<input type="file" id="fcFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label>
+    <p class="ph-file" id="fcFileS">The Install forecast workbook. Its NI sheet also fills in Time off.</p>
+   </div>
+  </div>
+  <div class="ph-stats" id="fcStats" hidden></div>
+ </section>
+ <div class="pagebody">
+  <div class="empty" id="fcEmpty"><p><b>No install forecast loaded yet.</b> Drop the workbook anywhere on this page, or use "Load the install forecast sheet". The crew rota is kept on this computer so this page and Time off are ready next time.</p></div>
+  <div id="fcBody" hidden>
+   <div class="pb-tools">
+    <div class="chips" id="fcMonths" role="group" aria-label="Month"></div>
+    <span class="pb-opt">Installs per crew a day</span>
+    <div class="seg" role="group" aria-label="Installs per crew a day" id="fcRate"><button type="button" data-r="4">4</button><button type="button" data-r="5">5</button><button type="button" data-r="6">6</button></div>
+   </div>
+   <div class="fc-chart" id="fcChart"></div>
+   <h2 class="pb-h">Day by day</h2>
+   <div class="pb-table"><table class="dtable" id="fcDays"></table></div>
+   <h2 class="pb-h">Month by month</h2>
+   <div class="pb-table"><table class="dtable" id="fcMonthsT"></table></div>
+  </div>
+ </div>
+</div>
+
+<div class="tabpane" id="pane-timeoff" data-pane="timeoff" hidden>
+ <section class="pagehead">
+  <div class="ph-in">
+   <div class="ph-copy">
+    <h1>Time off</h1>
+    <p class="ph-lede" id="toLede">Who's working, off, in GB or training each day, from the NI sheet of the install forecast.</p>
+   </div>
+   <div class="ph-load">
+    <label class="btn pri filebtn">Load the install forecast sheet<input type="file" id="toFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label>
+    <p class="ph-file" id="toFileS">The same workbook as Install forecast.</p>
+   </div>
+  </div>
+  <div class="ph-stats" id="toStats" hidden></div>
+ </section>
+ <div class="pagebody">
+  <div class="empty" id="toEmpty"><p><b>No install forecast loaded yet.</b> Load the workbook here or on the Install forecast page.</p></div>
+  <div id="toBody" hidden>
+   <div class="to-week" id="toWeek"></div>
+   <div class="pb-tools">
+    <div class="chips" id="toMonths" role="group" aria-label="Month"></div>
+   </div>
+   <div class="to-legend" id="toLegend"></div>
+   <div class="pb-table to-grid-wrap"><table class="to-grid" id="toGrid"></table></div>
+   <section class="to-apply">
+    <h2 class="pb-h">Use this time off when planning orders</h2>
+    <p class="mute" id="toApplyL">Match each crew on the sheet to the crew list, then press "Apply time off". Days marked off, GB, England, training or closed are booked off on the crew list from today onwards, and the job reallocator won't give those crews work on those days. Applying again replaces what came from the sheet last time.</p>
+    <div class="pb-table"><table class="dtable" id="toMap"></table></div>
+    <div class="tbtns"><button type="button" class="btn pri" id="toApply">Apply time off to the crew list</button><span class="sm mute" id="toApplied"></span></div>
+   </section>
+  </div>
+ </div>
+</div>
+
+<dialog id="dlg">
+ <form id="dlgF" novalidate>
+  <h2 id="dlgH">Add a crew</h2>
+  <label class="fld">Name, exactly as it is in Dynamics <input type="text" id="cName" autocomplete="off"></label>
+  <div class="two">
+   <label class="fld">Staff <select id="cType"><option value="Direct">Direct staff</option><option value="Contractor">Contractor</option></select></label>
+   <label class="fld">Feed type <select id="cFeed"><option value="Both">OH and UG</option><option value="OH">OH only</option><option value="UG">UG only</option></select></label>
+   <label class="fld">Zone <select id="cZone"><option value="Both">Stratum and Acorn</option><option value="Stratum">Stratum only</option><option value="Acorn">Acorn only</option></select></label>
+   <label class="fld">Fewest jobs a day <input type="number" id="cMin" min="0" max="20" placeholder="Use the general rule"></label>
+   <label class="fld">Most jobs a day <input type="number" id="cMax" min="0" max="20" placeholder="Use the general rule"></label>
+   <label class="fld">Map colour <input type="color" id="cColor" style="height:40px;padding:2px 4px"></label>
+  </div>
+  <label class="chk"><input type="checkbox" id="cMewp"> Has a MEWP (for jobs whose desk note says MEWP)</label>
+  <label class="chk"><input type="checkbox" id="cSonar"> Sonar crew (for jobs whose desk note says sonar)</label>
+  <div class="two">
+   <label class="fld">Longest drop they can do (m) <input type="number" id="cMaxDrop" min="0" step="10" placeholder="Any length"></label>
+   <label class="fld">Finish last job by <input type="time" id="cFin" placeholder="General rule"></label>
+  </div>
+  <label class="chk"><input type="checkbox" id="cNoDrive"> No limit on how far they drive from home</label>
+  <label class="chk"><input type="checkbox" id="cLv"> LV crew (for jobs whose desk note says LV crew required)</label>
+  <label class="chk"><input type="checkbox" id="cEven"> Share work evenly with the other crews ticked for this that do the same work order types</label>
+  <label class="chk"><input type="checkbox" id="cExtra"> Give them jobs even when none are booked to them in Dynamics (needs a home postcode)</label>
+  <label class="fld">Install types <select id="cInst"><option value="Both">Full installs and internal installation</option><option value="Full">Full installs only</option><option value="Internal">Internal installation only</option></select></label>
+  <label class="fld">Work order types <select id="cWot"><option value="All">All: main installs, add-ons and service calls</option><option value="MainSvc">Main installs and service calls</option><option value="MainAdd">Main installs and add-ons</option><option value="Main">Main installs only</option><option value="AddSvc">Add-ons and service calls</option><option value="Add">Add-ons only</option><option value="Svc">Service calls only</option></select></label>
+  <p class="sm mute" style="margin:-8px 0 0">"No Lead In" jobs are full installs. "Lead In Complete" jobs are internal installs.</p>
+  <fieldset><legend>Home postcode (where they start the day)</legend>
+   <div class="startc"><input type="text" id="cStart" placeholder="e.g. BT45 7AB" autocomplete="off"><button type="button" class="ebtn" id="cPick">Pick on map</button></div>
+   <p class="sm mute" id="cStartN" style="margin:6px 0 0"></p>
+  </fieldset>
+  <fieldset><legend>Time off</legend>
+   <ul class="offl" id="cOff"></ul>
+   <div class="offadd"><label>From <input type="date" id="cFrom"></label><label>To <input type="date" id="cTo"></label><button type="button" class="ebtn" id="cOffAdd">Book time off</button></div>
+  </fieldset>
+  <p class="err" id="cErr" hidden></p>
+  <div class="conf" id="cConf" hidden><span id="cConfT"></span><div class="dlgacts"><button type="button" class="btn danger" id="cConfY">Remove</button><button type="button" class="btn" id="cConfN">Keep them</button></div></div>
+  <div class="dlgacts"><button type="button" class="btn danger" id="cDel">Remove crew</button><span class="sp"></span><button type="button" class="btn" id="cCancel">Cancel</button><button type="submit" class="btn pri">Save</button></div>
+ </form>
+</dialog>
+<dialog id="ndlg">
+ <form method="dialog" id="ndlgF">
+  <h2 id="ndlgH">Desk notes and long drops to sort</h2>
+  <p class="mute" style="margin:0">These jobs have a note from the install desk or a drop over 250 m. Colours follow your key: pink blockage/TRR, orange traffic management, purple MEWP/height, yellow over 250 m, blue anything else. Tick each one once it's sorted. Ticks are remembered on this computer, and a note is asked about again if its wording changes.</p>
+  <ul class="nl" id="nList"></ul>
+  <div class="dlgacts"><span id="nCount" class="mute"></span><span class="sp"></span><button type="submit" class="btn pri">Done</button></div>
+ </form>
+</dialog>
+<dialog id="tdlg">
+ <div class="tdlg">
+  <h2>Team sharing</h2>
+  <div id="tBody"><p class="mute">Loading…</p></div>
+  <p class="err" id="tErr" hidden></p>
+  <div class="dlgacts"><span class="sp"></span><button type="button" class="btn" id="tClose">Close</button></div>
+ </div>
+</dialog>
+<div id="toast" role="status"></div>
+<div id="busy" role="status" hidden>Finding the most efficient runs… this takes a few seconds.</div>
+
+<script src="core.js"></script>
+<script src="xlsx.js"></script>
+<script src="data.js"></script>
+<script src="optimiser.js"></script>
+<script src="map.js"></script>
+<script src="render.js"></script>
+<script src="events.js"></script>
+<script src="tomtom.js"></script>
+<script src="fails.js"></script>
+<script src="notes.js"></script>
+<script src="crew-dialog.js"></script>
+<script src="exports.js"></script>
+<script src="main.js"></script>
+<script src="home.js"></script>
+<script src="sheets.js"></script>
+<script src="minimap.js"></script>
+<script src="surveys.js"></script>
+<script src="buildwork.js"></script>
+<script src="forecast.js"></script>
+<script src="tabs.js"></script>
+<script type="module" src="team.js"></script>
+</body>
+</html>

@@ -1,0 +1,54 @@
+rules_version = '2';
+
+// Firestore security rules for the job reallocator's team sharing.
+// Before publishing: replace owner@example.com below with your own email (lower case),
+// the same address you put in js/firebase-config.js.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function email() {
+      return request.auth.token.email.lower();
+    }
+    function signedIn() {
+      return request.auth != null
+        && request.auth.token.email != null
+        && request.auth.token.email_verified == true;
+    }
+    function isOwnerEmail() {
+      return signedIn() && email() == 'owner@example.com';
+    }
+    function isMember(team) {
+      return signedIn()
+        && email() in get(/databases/$(database)/documents/teams/$(team)).data.members;
+    }
+
+    match /teams/{team} {
+      // Only members can see the team (and its member list).
+      allow read: if isMember(team) || isOwnerEmail();
+
+      // Only the owner can create the team, and must be its first member.
+      allow create: if isOwnerEmail()
+        && request.resource.data.owner == email()
+        && request.resource.data.members == [email()];
+
+      // Only the owner can change who is on the team, and the owner can't be changed.
+      allow update: if signedIn()
+        && resource.data.owner == email()
+        && request.resource.data.owner == resource.data.owner
+        && request.resource.data.members is list
+        && email() in request.resource.data.members;
+
+      allow delete: if false;
+
+      // Crews, rules, zone colours and desk-note ticks: members only.
+      match /{collection}/{doc} {
+        allow read, write: if isMember(team);
+      }
+    }
+
+    // Nothing else in the database can be read or written.
+    match /{other=**} {
+      allow read, write: if false;
+    }
+  }
+}
