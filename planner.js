@@ -57,7 +57,9 @@ function planWork(o) {
   for (const iso of days) {
     const avail = o.people.filter(p => p.works(iso)), D = SH.fromIso(iso);
     for (const p of avail) { const r = route(p, iso); r.from = startOf(r); }
-    const slack = new Map(jobs.filter(j => !at.has(j.k) && j.due).map(j => [j.k, Math.max(-10, Math.min(20, SH.workBetween(D, SH.fromIso(j.due))))]));
+    // urgency: working days left before the due date, or before the last day the job is allowed (a TTRO's end)
+    const lastDay = j => j.win && (!j.due || j.win.to < j.due) ? j.win.to : j.due;
+    const slack = new Map(jobs.filter(j => !at.has(j.k) && lastDay(j)).map(j => [j.k, Math.max(-10, Math.min(20, SH.workBetween(D, SH.fromIso(lastDay(j)))))]));
     // booked on this day: keep the date, choose who
     for (const j of jobs) {
       if (at.has(j.k) || j.fix !== iso) continue;
@@ -73,7 +75,8 @@ function planWork(o) {
         let best = null, bc = Infinity;
         for (const j of jobs) {
           if (at.has(j.k) || j.role !== r.p.role || j.fix) continue;
-          const sl = j.due ? slack.get(j.k) : 20, long = isLong(r.p, j);
+          if (j.win && (iso < j.win.from || iso > j.win.to)) continue; // only on the days it's allowed
+          const sl = slack.has(j.k) ? slack.get(j.k) : 20, long = isLong(r.p, j);
           if (long && r.stops.length) continue;
           const ins = bestIns(r, j);
           if (r.stops.length && ins.d > 40 && sl > 1) continue; // no big detours for work that can wait
@@ -213,6 +216,7 @@ function planView(cfg) {
     if (S.plan && S.plan.later.includes(j)) return 'Booked for ' + dayChip(j.fix);
     if (j.fix) return 'Booked ' + dayChip(j.fix) + ', but nobody is working';
     if (!S.people.some(p => p.role === j.role)) return 'No ' + PP_ROLES[j.role].toLowerCase() + ' added';
+    if (j.win) return 'Doesn\'t fit on the TTRO date' + (j.win.to === j.win.from ? ' (' + SH.fmt(SH.fromIso(j.win.from)) + ')' : 's (' + SH.fmt(SH.fromIso(j.win.from)) + ' to ' + SH.fmt(SH.fromIso(j.win.to)) + ')');
     return 'Doesn\'t fit in the next 30 working days';
   }
   function bindTable(t) {

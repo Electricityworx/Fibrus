@@ -15,14 +15,17 @@
      Shared with the team like the crew list (task numbers and TTRO status only). */
   const TTRO_ON = !!(typeof REGION !== 'undefined' && REGION.ttro);
   const TTS = { '': 'Not submitted yet', sub: 'Submitted, pending approval', rej: 'Rejected', acc: 'Accepted' };
-  const ttClean = o => { const out = {}; for (const [k, v] of Object.entries(o && typeof o === 'object' && !Array.isArray(o) ? o : {})) { if (!/^[\w-]{1,40}$/.test(k) || !v || !v.req) continue; const st = x => (x in TTS ? x : ''); out[k] = { req: true, s1: st(v.s1), s2: v.s1 === 'rej' ? st(v.s2) : '' }; } return out; };
+  const ttClean = o => { const out = {}; for (const [k, v] of Object.entries(o && typeof o === 'object' && !Array.isArray(o) ? o : {})) { if (!/^[\w-]{1,40}$/.test(k) || !v || !v.req) continue; const st = x => (x in TTS ? x : ''); const d = x => (/^\d{4}-\d\d-\d\d$/.test(x || '') ? x : ''); let from = d(v.from), to = d(v.to); if (!from && to) { from = to; to = ''; } if (to && to < from) [from, to] = [to, from]; out[k] = { req: true, s1: st(v.s1), s2: v.s1 === 'rej' ? st(v.s2) : '', from, to: to === from ? '' : to }; } return out; };
+  // the days the TTRO covers: one date, or from and to
+  const ttWin = r => { const t = TTRO_ON && TT[r.ist]; return t && t.from ? { from: t.from, to: t.to || t.from } : null; };
+  const ttDates = w => w.to === w.from ? SH.fmt(SH.fromIso(w.from)) : SH.fmt(SH.fromIso(w.from)) + ' to ' + SH.fmt(SH.fromIso(w.to));
   let TT = ttClean(LS.get('ew.ttro', {}));
   const saveTT = () => { LS.set('ew.ttro', TT); teamPush('ttro'); };
   if (window.APP) { APP.ttro = () => TT; APP.setTtro = o => { TT = ttClean(o); LS.set('ew.ttro', TT); if (BW.rows.length) render(); }; }
   // why a task can't be planned yet because of its TTRO ('' if it can)
   const ttHold = r => {
     const t = TTRO_ON && TT[r.ist]; if (!t) return '';
-    if (t.s1 === 'acc' || (t.s1 === 'rej' && t.s2 === 'acc')) return '';
+    if (t.s1 === 'acc' || (t.s1 === 'rej' && t.s2 === 'acc')) { const w = ttWin(r); return w && w.to < SH.iso(SH.today()) ? 'TTRO dates have passed (' + ttDates(w) + ')' : ''; }
     if (t.s1 === '') return 'Waiting on TTRO: not submitted yet';
     if (t.s1 === 'sub') return 'Waiting on TTRO: pending approval';
     return t.s2 === '' ? 'TTRO rejected: not resubmitted yet' : t.s2 === 'sub' ? 'Waiting on TTRO: resubmitted, pending approval' : 'TTRO rejected twice';
@@ -36,7 +39,8 @@
     return '<div class="ttc"><label class="ttq"><input type="checkbox" checked data-tt="' + k + '" data-f="req"> TTRO required</label>' +
       '<select data-tt="' + k + '" data-f="s1" aria-label="TTRO submission">' + opts(t.s1, 'Not submitted yet') + '</select>' +
       (t.s1 === 'rej' ? '<span class="ttl">Second submission</span><select data-tt="' + k + '" data-f="s2" aria-label="TTRO second submission">' + opts(t.s2, 'Not resubmitted yet') + '</select>' : '') +
-      '<span class="pill" style="--pc:' + ttCol(r) + '">' + esc(ttWord(r)) + '</span></div>';
+      '<div class="ttd"><label>TTRO date<input type="date" data-tt="' + k + '" data-f="from" value="' + esc(t.from) + '"></label><label>To <span class="mute">(if more than one day)</span><input type="date" data-tt="' + k + '" data-f="to" value="' + esc(t.to) + '"' + (t.from ? ' min="' + esc(t.from) + '"' : '') + '></label></div>' +
+      '<span class="pill" style="--pc:' + ttCol(r) + '">' + esc(ttWord(r)) + (ttWin(r) ? ', ' + esc(ttDates(ttWin(r))) : '') + '</span></div>';
   };
   const TEAMWORD = { Poling: 'Poles', Civils: 'Civils' };
   const byIst = k => BW.rows.find(r => r.ist === k.split('|')[0]);
@@ -48,7 +52,7 @@
     has: () => BW.rows.length > 0,
     jobs: ({ from, keep }) => BW.rows.flatMap(r => r.teams.map(team => {
       const its = partItems(r, team), mins = Math.max(30, Math.round(its.reduce((m, i) => m + (i.qty || 1) * hrsOf(i) * 60, 0)));
-      return { k: r.ist + '|' + team, r, team, its, ll: hasLL(r) ? [r.lat, r.lon] : null, mins, due: r.req ? SH.iso(r.req) : null, role: team, hold: ttHold(r), fix: keep && r.plan && SH.iso(r.plan) >= from && (!r.req || r.plan <= r.req) ? SH.iso(r.plan) : null }; // a date after the required date gets re-planned
+      return { k: r.ist + '|' + team, r, team, its, ll: hasLL(r) ? [r.lat, r.lon] : null, mins, due: r.req ? SH.iso(r.req) : null, role: team, hold: ttHold(r), win: ttWin(r), fix: keep && r.plan && SH.iso(r.plan) >= from && (!r.req || r.plan <= r.req) && (!ttWin(r) || (SH.iso(r.plan) >= ttWin(r).from && SH.iso(r.plan) <= ttWin(r).to)) ? SH.iso(r.plan) : null }; // a date after the required date gets re-planned
     })),
     statusPts: () => (BW.view || []).filter(hasLL).map(r => ({ k: r.ist + '|' + r.teams[0], lat: r.lat, lon: r.lon, color: STATUS_COL[r.state], title: r.ist + ' ' + r.town, html: '<b>' + esc(r.ist) + '</b><br>' + esc(r.cust) + '<br>' + addr(r) + '<br>Required by <b>' + esc(SH.fmt(r.req)) + '</b> (' + esc(leftTxt(r)) + ')<br>Planned in Dynamics: ' + planTxt(r) + '<br>' + r.items.map(i => esc((i.code ? i.code + ' ' : '') + i.what + (i.qty !== 1 ? ' ×' + i.qty : ''))).join('<br>') })),
     statusLegend: () => ['over', 'today', 'soon', 'ok'].map(k => '<span><i style="background:' + STATUS_COL[k] + '"></i>' + STATE[k] + (k === 'soon' ? ' (5 working days)' : '') + '</span>').join(''),
@@ -181,7 +185,7 @@
         for (const s of r.stops) {
           const j = s.j, n = s.cont ? 0 : poleCount(j), sz = SIZES[j.r.ist] || [], civ = j.r.items.filter(i => i.team !== 'Poling'), x = M + 34, tw = R - x;
           const work = doc.wrap('Work: ' + itemsTxt(j.its), 10, tw), civL = civ.length ? doc.wrap('Civils also needed here: ' + itemsTxt(civ), 9, tw) : [];
-          const h = 18 + 15 + 13 + work.length * 13 + 4 + Math.ceil(n / 2) * 20 + civL.length * 12 + 18 + 20 + 12;
+          const h = 18 + 15 + 13 + work.length * 13 + 4 + Math.ceil(n / 2) * 20 + civL.length * 12 + (TTRO_ON && TT[j.r.ist] ? 12 : 0) + 18 + 20 + 12;
           if (y + h > PH - 50) { y = top('Poling job sheet', r.p.name); doc.text(M, y, longDay(r.iso) + ' (continued)', { size: 14, bold: true, color: INK }); y += 24; }
           doc.circle(M + 12, y + 8, 11, { fill: BLUE }); const nt = String(s.n); doc.text(M + 12 - doc.width(nt, 11, true) / 2, y + 3, nt, { size: 11, bold: true, color: '#ffffff' });
           doc.text(x, y, hhmm(roundTo5(s.arr)) + '    ' + j.r.ist + (s.cont ? '    (carrying on from the day before)' : ''), { size: 13, bold: true, color: INK });
@@ -198,6 +202,7 @@
           }
           if (n) y += 20;
           civL.forEach(l => { doc.text(x, y, l, { size: 9, color: MUTE }); y += 12; });
+        if (TTRO_ON && TT[j.r.ist]) { const w = ttWin(j.r); doc.text(x, y, 'TTRO: ' + ttWord(j.r).replace(/^TTRO /, '') + (w ? ', ' + ttDates(w) : ''), { size: 9, bold: true, color: '#9A6700' }); y += 12; }
           const ml = 'Open in Google Maps', mw = doc.text(x, y, ml, { size: 10, bold: true, color: BLUE, underline: true }); doc.link(x, y - 3, mw, 16, gmap(j.ll));
           doc.text(x + mw + 12, y + 1, f5(j.ll[0]) + ', ' + f5(j.ll[1]), { size: 9, color: MUTE }); y += 20;
           doc.text(x, y, 'Notes:', { size: 9, color: MUTE }); doc.line(x + 34, y + 9, R, y + 9, { w: 0.5, color: '#b9bccb' }); y += 20;
@@ -315,7 +320,7 @@
   $('#bwCopy').addEventListener('click', () => {
     const rows = BW.view || [];
     const t = [['Required by', 'Status', 'Planned', 'Task', 'Work', 'Customer', 'Address', 'Post code', ...(TTRO_ON ? ['TTRO'] : [])].join('\t'),
-      ...rows.map(r => [SH.fmt(r.req), STATE[r.state] + (leftTxt(r) ? ' (' + leftTxt(r) + ')' : ''), r.plan ? SH.fmt(r.plan) : 'Not planned', r.ist, r.items.map(i => (i.code ? i.code + ' ' : '') + i.what + (i.qty !== 1 ? ' x' + i.qty : '')).join('; '), r.cust, [r.num, r.street, r.town].filter(Boolean).join(' '), r.pc, ...(TTRO_ON ? [ttWord(r) || 'Not needed'] : [])].join('\t'))].join('\n');
+      ...rows.map(r => [SH.fmt(r.req), STATE[r.state] + (leftTxt(r) ? ' (' + leftTxt(r) + ')' : ''), r.plan ? SH.fmt(r.plan) : 'Not planned', r.ist, r.items.map(i => (i.code ? i.code + ' ' : '') + i.what + (i.qty !== 1 ? ' x' + i.qty : '')).join('; '), r.cust, [r.num, r.street, r.town].filter(Boolean).join(' '), r.pc, ...(TTRO_ON ? [(ttWord(r) || 'Not needed') + (ttWin(r) ? ', ' + ttDates(ttWin(r)) : '')] : [])].join('\t'))].join('\n');
     copyText(t, 'Copied ' + rows.length + ' build work tasks');
   });
   // TTRO choices in the table
@@ -323,10 +328,11 @@
   $('#bwT').addEventListener('change', e => {
     const el = e.target.closest('[data-tt]'); if (!el) return;
     const k = el.dataset.tt, f = el.dataset.f;
-    if (f === 'req') { if (el.checked) TT[k] = { req: true, s1: '', s2: '' }; else delete TT[k]; }
+    if (f === 'req') { if (el.checked) TT[k] = { req: true, s1: '', s2: '', from: '', to: '' }; else delete TT[k]; }
     else if (TT[k]) { TT[k][f] = el.value; if (f === 's1' && el.value !== 'rej') TT[k].s2 = ''; }
     TT = ttClean(TT); saveTT(); render();
     const r = BW.rows.find(x => x.ist === k), h = r && ttHold(r);
+    if (f === 'from' || f === 'to') { const w = r && ttWin(r); toast(w ? k + ': TTRO ' + (w.to === w.from ? 'on ' : 'from ') + ttDates(w) + (h ? '. It\'s planned within those dates once the TTRO is accepted.' : '. Planned within those dates.') : k + ': TTRO date cleared.'); return; }
     toast(f === 'req' && !el.checked ? 'No TTRO needed for ' + k + '. It\'s back in the plan.' : h ? k + ': ' + h.charAt(0).toLowerCase() + h.slice(1) + '. It\'s left out of the plan until the TTRO is accepted.' : k + ': TTRO accepted. It\'s in the plan.');
   });
   window.BUILDWORK = { load, rows: () => BW.rows };
