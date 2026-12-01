@@ -113,8 +113,12 @@ function sortTable(el, cols, rows, st, onRow) {
     el.dataset.wired = '1';
     el.addEventListener('click', e => {
       const th = e.target.closest('th[data-sk]'); if (th) { const k = th.dataset.sk; st.dir = st.sort === k ? -st.dir : 1; st.sort = k; st.redraw(); return; }
+      if (e.target.closest('select,input,button,a,label')) return; // controls in a row do their own thing
       const tr = e.target.closest('tr[data-ri]'); if (tr && st.onRow) st.onRow(+tr.dataset.ri);
     });
   }
   return sorted;
 }
+
+// Dynamics sends some addresses in capitals: "OLD PORTGLENONE ROAD" reads better as "Old Portglenone Road".
+const titleCase = s => { s = String(s || ''); return s === s.toUpperCase() ? s.toLowerCase().replace(/(^|[\s\-/(])([a-z])/g, (m, a, b) => a + b.toUpperCase()).replace(/\bMc([a-z])/g, (m, a) => 'Mc' + a.toUpperCase()) : s; };

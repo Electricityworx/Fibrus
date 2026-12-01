@@ -236,8 +236,29 @@
   <div class="ph-stats" id="svStats" hidden></div>
  </section>
  <div class="pagebody">
+  <details class="ppl-sec" id="svPplSec">
+   <summary><h2 class="pb-h">Surveyors</h2><span class="ppl-sum" id="svPplSum"></span></summary>
+   <p class="mute sm ppl-lede">Who does the surveys, where their day starts and the days they're off. Shared with your team when team sharing is on.</p>
+   <div id="svPeople"></div>
+  </details>
   <div class="empty" id="svEmpty"><p><b>No survey export loaded yet.</b> Drop the file anywhere on this page, or use "Load the survey export". It's read on this computer and isn't saved or shared.</p></div>
   <div id="svBody" hidden>
+   <section class="plan-sec" id="svPlanSec">
+    <h2 class="pb-h">Plan</h2>
+    <div class="pb-tools">
+     <label class="pb-opt">Plan from <select id="svFrom"><option value="1">tomorrow</option><option value="0">today</option></select></label>
+     <label class="pb-opt"><input type="checkbox" id="svKeep"> Keep surveys already booked on their day</label>
+     <label class="pb-opt">Minutes a survey <input type="number" id="svMins" min="10" max="240" step="5" aria-label="Minutes a survey"></label>
+    </div>
+    <p class="plan-sum" id="svPlanSum"></p>
+    <div class="chips plan-days" id="svDays" role="group" aria-label="Day"></div>
+    <div class="pb-map" id="svMap" aria-label="Map of surveys"></div>
+    <div class="pb-legend" id="svLegend"></div>
+    <div id="svRuns"></div>
+    <div class="tbtns"><button type="button" class="btn pri" id="svDlDyn">Download for Dynamics</button><button type="button" class="btn" id="svDlPlan">Download the plan</button><button type="button" class="btn" id="svCopyPlan">Copy the plan</button></div>
+    <p class="sm mute">"Download for Dynamics" gives you your export back with Planned Survey Date filled in, ready to import. "Copy the plan" is ready to paste into a message to the surveyors.</p>
+   </section>
+   <h2 class="pb-h">All surveys</h2>
    <div class="pb-tools">
     <input type="search" id="svQ" placeholder="Search IST, ORD, customer, street, town or OLT" aria-label="Search surveys">
     <select id="svShow" aria-label="Which surveys"><option value="">All open surveys</option><option value="over">Over SLA</option><option value="today">Due today</option><option value="soon">Due in the next 2 working days</option><option value="nobook">Not booked</option><option value="late">Booked after the SLA</option><option value="done">With an outcome</option></select>
@@ -245,8 +266,6 @@
     <select id="svCount" aria-label="How SLA days are counted"><option value="work">working days (Mon–Fri, not bank holidays)</option><option value="cal">calendar days</option></select>
     <button type="button" class="btn" id="svCopy">Copy list</button>
    </div>
-   <div class="pb-map" id="svMap" aria-label="Map of surveys"></div>
-   <div class="pb-legend" id="svLegend"></div>
    <div class="pb-table"><table class="dtable" id="svT"></table></div>
   </div>
  </div>
@@ -267,18 +286,37 @@
   <div class="ph-stats" id="bwStats" hidden></div>
  </section>
  <div class="pagebody">
+  <details class="ppl-sec" id="bwPplSec">
+   <summary><h2 class="pb-h">Build teams</h2><span class="ppl-sum" id="bwPplSum"></span></summary>
+   <p class="mute sm ppl-lede">Poling and civils teams, where their day starts and the days they're off. Poles go to poling teams; everything else goes to civils. Shared with your team when team sharing is on.</p>
+   <div id="bwPeople"></div>
+  </details>
   <div class="empty" id="bwEmpty"><p><b>No build work export loaded yet.</b> Drop the file anywhere on this page, or use "Load the build work export". It's read on this computer and isn't saved or shared.</p></div>
   <div id="bwBody" hidden>
    <h2 class="pb-h">Work to do</h2>
+   <p class="sm mute">Set how long each item takes on site. The plan uses these times.</p>
    <div class="pb-table"><table class="dtable" id="bwSum"></table></div>
+   <section class="plan-sec" id="bwPlanSec">
+    <h2 class="pb-h">Plan</h2>
+    <div class="pb-tools">
+     <label class="pb-opt">Plan from <select id="bwFrom"><option value="1">tomorrow</option><option value="0">today</option></select></label>
+     <label class="pb-opt"><input type="checkbox" id="bwKeep"> Keep work already planned on its day, unless that's after the required date</label>
+    </div>
+    <p class="plan-sum" id="bwPlanSum"></p>
+    <div class="chips plan-days" id="bwDays" role="group" aria-label="Day"></div>
+    <div class="pb-map" id="bwMap" aria-label="Map of build work"></div>
+    <div class="pb-legend" id="bwLegend"></div>
+    <div id="bwRuns"></div>
+    <div class="tbtns"><button type="button" class="btn pri" id="bwDlDyn">Download for Dynamics</button><button type="button" class="btn" id="bwDlPlan">Download the plan</button><button type="button" class="btn" id="bwCopyPlan">Copy the plan</button></div>
+    <p class="sm mute">"Download for Dynamics" gives you your export back with Planned Completion Date 1 filled in (the day the last of the work is done), ready to import.</p>
+   </section>
+   <h2 class="pb-h">All tasks</h2>
    <div class="pb-tools">
     <input type="search" id="bwQ" placeholder="Search IST, customer, street, town or work" aria-label="Search build work">
     <select id="bwShow" aria-label="Which tasks"><option value="">All tasks</option><option value="over">Past the required date</option><option value="soon">Required in the next 5 working days</option><option value="noplan">Not planned</option><option value="late">Planned after the required date</option></select>
     <select id="bwTeam" aria-label="Team"><option value="">Poling and civils</option><option value="Poling">Poling</option><option value="Civils">Civils</option></select>
     <button type="button" class="btn" id="bwCopy">Copy list</button>
    </div>
-   <div class="pb-map" id="bwMap" aria-label="Map of build work"></div>
-   <div class="pb-legend" id="bwLegend"></div>
    <div class="pb-table"><table class="dtable" id="bwT"></table></div>
   </div>
  </div>
@@ -330,6 +368,11 @@
   <div class="ph-stats" id="toStats" hidden></div>
  </section>
  <div class="pagebody">
+  <section class="to-booked">
+   <div class="tb-h"><h2 class="pb-h">Booked off</h2><button type="button" class="btn pri" id="toBook">Book someone off</button></div>
+   <p class="sm mute">Time off you've booked for install crews, surveyors and build teams. Install crews booked off aren't given jobs on Orders, and surveyors and build teams aren't given work on Surveys and Build work.</p>
+   <div id="toBooked"></div>
+  </section>
   <div class="empty" id="toEmpty"><p><b>No install forecast loaded yet.</b> Load the workbook here or on the Install forecast page.</p></div>
   <div id="toBody" hidden>
    <div class="to-week" id="toWeek"></div>
@@ -347,6 +390,43 @@
   </div>
  </div>
 </div>
+
+<dialog id="ppDlg" aria-labelledby="ppH">
+ <form id="ppF" method="dialog" class="ppf">
+  <h2 id="ppH">Edit</h2>
+  <div class="ppgrid">
+   <label>Name<input type="text" name="pName" required maxlength="60"></label>
+   <label>Does<select name="pRole"><option value="Survey">Surveys</option><option value="Poling">Poling</option><option value="Civils">Civils</option></select></label>
+   <label>Starts from<input type="text" name="pHome" maxlength="40" placeholder="Postcode or town"></label>
+   <label><span id="ppPerL">A day, at most</span><input type="number" name="pPer" min="1" max="30" step="1"></label>
+   <label>Starts<input type="time" name="pStart" step="300"></label>
+   <label>Finishes<input type="time" name="pFin" step="300"></label>
+  </div>
+  <label class="pb-opt"><input type="checkbox" name="pSat"> Works Saturdays</label>
+  <h3>Time off</h3>
+  <ul class="ppoff" id="ppOff"></ul>
+  <div class="ppaddoff">
+   <label>From<input type="date" name="oFrom"></label>
+   <label>To<input type="date" name="oTo"></label>
+   <label>Why<select name="oWhy"><option>Holiday</option><option>Sick</option><option>Training</option><option>Other work</option><option>Off</option></select></label>
+   <button type="button" class="btn" id="ppOffAdd">Book off</button>
+  </div>
+  <div class="dlgacts"><button type="button" class="btn danger" id="ppDel">Remove from the list</button><span class="sp"></span><button type="button" class="btn" id="ppCancel">Cancel</button><button type="submit" class="btn pri">Save</button></div>
+ </form>
+</dialog>
+
+<dialog id="offDlg" aria-labelledby="offH">
+ <form id="offF" method="dialog" class="ppf">
+  <h2 id="offH">Book someone off</h2>
+  <div class="ppgrid">
+   <label class="wide">Who<select name="who" required></select></label>
+   <label>From<input type="date" name="from" required></label>
+   <label>To<input type="date" name="to" required></label>
+   <label class="wide">Why<select name="why"><option>Holiday</option><option>Sick</option><option>Training</option><option>Other work</option><option>Off</option></select></label>
+  </div>
+  <div class="dlgacts"><span class="sp"></span><button type="button" class="btn" id="offCancel">Cancel</button><button type="submit" class="btn pri">Book off</button></div>
+ </form>
+</dialog>
 
 <dialog id="dlg">
  <form id="dlgF" novalidate>
@@ -421,6 +501,8 @@
 <script src="home.js"></script>
 <script src="sheets.js"></script>
 <script src="minimap.js"></script>
+<script src="people.js"></script>
+<script src="planner.js"></script>
 <script src="surveys.js"></script>
 <script src="buildwork.js"></script>
 <script src="forecast.js"></script>

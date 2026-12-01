@@ -2,8 +2,48 @@
    Customer details stay in memory only: nothing is saved or shared. */
 (() => {
   const pane = $('#pane-build');
-  const BW = { rows: [], st: { sort: 'req', dir: 1 }, sumSt: { sort: 'tasks', dir: -1 } };
-  const map = MiniMap.create($('#bwMap'), i => { const r = BW.view && BW.view[i]; if (r) highlight(r); });
+  const BW = { rows: [], file: '', buf: null, st: { sort: 'req', dir: 1 }, sumSt: { sort: 'tasks', dir: -1 } };
+  // Hours on site for one of each work item. Change them in the "Work to do" table; they're kept on this computer.
+  const HRS0 = { ST009: 2.5, ST005: 1, ST015: 1.5, ST016: 0.5, ST021: 1, ST026: 1.5, ST048: 1, ST032: 1.5 };
+  const HRS = LS.get('ew.bwhours', {});
+  const hKey = i => (i.code || '') + '|' + i.what;
+  const hrsOf = i => HRS[hKey(i)] != null ? +HRS[hKey(i)] : HRS0[i.code] != null ? HRS0[i.code] : 1;
+  const hasLL = r => isFinite(r.lat) && isFinite(r.lon) && r.lat !== 0;
+  const TEAMWORD = { Poling: 'Poles', Civils: 'Civils' };
+  const byIst = k => BW.rows.find(r => r.ist === k.split('|')[0]);
+  const partItems = (r, team) => r.items.filter(i => i.team === team);
+  const itemsTxt = its => its.map(i => (i.code ? i.code + ' ' : '') + i.what + (i.qty && i.qty !== 1 ? ' ×' + i.qty : '')).join(', ');
+  const ctl = planView({
+    pre: 'bw', roles: ['Poling', 'Civils'], noun: 'job', nouns: 'jobs', Nouns: 'Build work', personWord: 'team', peopleWord: 'teams', dueWord: 'required date', dueWordShort: 'Needed',
+    peopleOpts: { perLabel: 'Jobs a day', none: 'No build teams yet. Add your poling and civils teams with where they start from.', addLabel: 'Add team' },
+    has: () => BW.rows.length > 0,
+    jobs: ({ from, keep }) => BW.rows.flatMap(r => r.teams.map(team => {
+      const its = partItems(r, team), mins = Math.max(30, Math.round(its.reduce((m, i) => m + (i.qty || 1) * hrsOf(i) * 60, 0)));
+      return { k: r.ist + '|' + team, r, team, its, ll: hasLL(r) ? [r.lat, r.lon] : null, mins, due: r.req ? SH.iso(r.req) : null, role: team, fix: keep && r.plan && SH.iso(r.plan) >= from && (!r.req || r.plan <= r.req) ? SH.iso(r.plan) : null }; // a date after the required date gets re-planned
+    })),
+    statusPts: () => (BW.view || []).filter(hasLL).map(r => ({ k: r.ist + '|' + r.teams[0], lat: r.lat, lon: r.lon, color: STATUS_COL[r.state], title: r.ist + ' ' + r.town, html: '<b>' + esc(r.ist) + '</b><br>' + esc(r.cust) + '<br>' + addr(r) + '<br>Required by <b>' + esc(SH.fmt(r.req)) + '</b> (' + esc(leftTxt(r)) + ')<br>Planned in Dynamics: ' + planTxt(r) + '<br>' + r.items.map(i => esc((i.code ? i.code + ' ' : '') + i.what + (i.qty !== 1 ? ' ×' + i.qty : ''))).join('<br>') })),
+    statusLegend: () => ['over', 'today', 'soon', 'ok'].map(k => '<span><i style="background:' + STATUS_COL[k] + '"></i>' + STATE[k] + (k === 'soon' ? ' (5 working days)' : '') + '</span>').join(''),
+    short: j => j.r.ist + ' ' + TEAMWORD[j.team].toLowerCase() + ', ' + j.r.town,
+    stopHtml: j => '<b>' + esc(j.r.ist) + '</b> ' + esc(titleCase(j.r.town)) + ', ' + esc([j.r.num, titleCase(j.r.street)].filter(Boolean).join(' ')) + ' <span class="mute">' + esc(j.r.pc) + '</span><div class="sub">' + esc(itemsTxt(j.its)) + ', about ' + (Math.round(j.mins / 30) / 2) + ' h</div>',
+    text: j => j.r.ist + ' ' + [j.r.num, titleCase(j.r.street), titleCase(j.r.town)].filter(Boolean).join(' ') + ' ' + j.r.pc + ': ' + itemsTxt(j.its),
+    rowHeads: ['Task', 'Work', 'Hours (about)', 'Customer', 'Address', 'Post code', 'Required by'],
+    rowCells: j => [j.r.ist, itemsTxt(j.its), Math.round(j.mins / 30) / 2, j.r.cust, [j.r.num, j.r.street, j.r.town].filter(Boolean).join(' '), j.r.pc, j.r.req ? SH.fmt(j.r.req) : ''],
+    planFile: 'Build work plan',
+    highlight: k => { const r = byIst(k); if (r) highlight(r); },
+    redraw: () => render(true),
+    buf: () => BW.buf, file: () => BW.file, dynCol: /^planned completion date 1$/i,
+    // Planned Completion Date 1 is when the last of a task's work is done, once all of it is planned.
+    dynDates: P => {
+      const m = new Map();
+      for (const r of BW.rows) {
+        const ds = r.teams.map(t => { const l = P.at.get(r.ist + '|' + t); return l ? l[l.length - 1].iso : null; });
+        if (ds.length && ds.every(Boolean)) m.set(r.ist, ds.sort().pop());
+      }
+      return m;
+    }
+  });
+  ctl.bindTable($('#bwT'));
+  const planCell = r => r.teams.map(t => '<div class="part"><span class="wk" data-team="' + t + '">' + TEAMWORD[t] + '</span>' + ctl.cell(r.ist + '|' + t) + '</div>').join('');
 
   const teamOf = w => /pole/i.test(w) ? 'Poling' : 'Civils';
   function parse(x) {
@@ -47,11 +87,12 @@
     });
   }
 
-  function render() {
+  function render(noPlan) {
     const has = BW.rows.length > 0;
     $('#bwEmpty').hidden = has; $('#bwBody').hidden = !has; $('#bwStats').hidden = !has;
     if (!has) return;
     compute();
+    if (!noPlan) ctl.run();
     const all = BW.rows, over = all.filter(r => r.state === 'over').length, np = all.filter(r => r.planState === 'noplan').length, late = all.filter(r => r.planState === 'late').length;
     const poles = all.reduce((s, r) => s + r.items.filter(i => /pole/i.test(i.what)).reduce((a, i) => a + (i.qty || 0), 0), 0);
     $('#bwLede').textContent = all.length + ' task' + (all.length === 1 ? '' : 's') + ' waiting on build work: ' + all.filter(r => r.teams.includes('Poling')).length + ' with poling and ' + all.filter(r => r.teams.includes('Civils')).length + ' with civils.';
@@ -67,34 +108,40 @@
       { k: 'tasks', t: 'Tasks', n: 1, v: s => s.tasks, h: s => String(s.tasks) },
       { k: 'qty', t: 'Quantity', n: 1, v: s => s.qty, h: s => String(s.qty) },
       { k: 'over', t: 'Past required date', n: 1, v: s => s.over, h: s => s.over ? '<span class="warn">' + s.over + '</span>' : '0' },
-      { k: 'first', t: 'Earliest required', v: s => s.first ? +s.first : 9e15, h: s => esc(SH.fmt(s.first)) }
+      { k: 'first', t: 'Earliest required', v: s => s.first ? +s.first : 9e15, h: s => esc(SH.fmt(s.first)) },
+      { k: 'hrs', t: 'Hours each', n: 1, v: s => hrsOf(s), h: s => '<input type="number" class="hrs" min="0.25" max="40" step="0.25" value="' + hrsOf(s) + '" data-hk="' + esc(hKey(s)) + '" aria-label="Hours for each ' + esc(s.what) + '">' }
     ], [...sum.values()], BW.sumSt);
     const rows = filtered(); BW.view = rows; BW.st.redraw = render;
     sortTable($('#bwT'), [
       { k: 'req', t: 'Required by', c: 'nw', v: r => r.req ? +r.req : 9e15, h: r => '<b>' + esc(SH.fmt(r.req)) + '</b><div class="sub">' + esc(leftTxt(r)) + '</div>' },
       { k: 'state', t: 'Status', v: r => ['over', 'today', 'soon', 'ok'].indexOf(r.state), h: pill },
-      { k: 'plan', t: 'Planned', c: 'nw', v: r => r.plan ? +r.plan : 9e15, h: planTxt },
-      { k: 'ist', t: 'Task', c: 'nw', v: r => r.ist, h: r => '<b>' + esc(r.ist) + '</b>' },
-      { k: 'work', t: 'Work', c: 'wide', v: r => r.items.map(i => i.code).join(), h: workTxt },
-      { k: 'addr', t: 'Customer and address', c: 'wide', v: r => r.town + r.street, h: r => '<b>' + esc(r.cust) + '</b><div class="sub">' + addr(r) + '</div>' }
+      { k: 'ist', t: 'Task and work', c: 'wide', v: r => r.ist, h: r => '<b>' + esc(r.ist) + '</b><div class="wks">' + workTxt(r) + '</div>' },
+      { k: 'addr', t: 'Customer and address', c: 'wide', v: r => r.town + r.street, h: r => '<b>' + esc(r.cust) + '</b><div class="sub">' + addr(r) + '</div>' },
+      { k: 'plan', t: 'Planned in Dynamics', v: r => r.plan ? +r.plan : 9e15, h: planTxt },
+      { k: 'mine', t: 'Plan', c: 'plcell', v: r => { const w = ctl.where(r.ist + '|' + r.teams[0]); return w ? w.iso : 'z'; }, h: planCell }
     ], rows.map(r => Object.assign(r, { cls: 'st-' + r.state })), BW.st);
-    BW.st.onRow = i => map.focus(i);
-    map.set(rows.map(r => ({ lat: r.lat, lon: r.lon, color: STATUS_COL[r.state], title: r.ist + ' ' + r.town, html: '<b>' + esc(r.ist) + '</b><br>' + esc(r.cust) + '<br>' + addr(r) + '<br>Required by <b>' + esc(SH.fmt(r.req)) + '</b> (' + esc(leftTxt(r)) + ')<br>Planned: ' + planTxt(r) + '<br>' + r.items.map(i => esc((i.code ? i.code + ' ' : '') + i.what + (i.qty !== 1 ? ' ×' + i.qty : ''))).join('<br>') })));
-    $('#bwLegend').innerHTML = ['over', 'today', 'soon', 'ok'].map(k => '<span><i style="background:' + STATUS_COL[k] + '"></i>' + STATE[k] + (k === 'soon' ? ' (5 working days)' : '') + '</span>').join('');
+    BW.st.onRow = i => ctl.focus(BW.view[i] ? BW.view[i].ist + '|' + BW.view[i].teams[0] : '');
+    ctl.draw();
   }
   function highlight(r) { const tr = [...$('#bwT').querySelectorAll('tbody tr')].find(t => t.textContent.includes(r.ist)); if (tr) { tr.scrollIntoView({ block: 'center', behavior: 'smooth' }); tr.classList.add('flash'); setTimeout(() => tr.classList.remove('flash'), 1600); } }
 
   async function load(f) {
     try {
-      const x = await readExport(await f.arrayBuffer());
-      BW.rows = parse(x);
+      const buf = await f.arrayBuffer(); BW.buf = buf.slice(0); BW.file = f.name;
+      const x = await readExport(buf);
+      BW.rows = parse(x); ctl.clearLocks();
       $('#bwFileS').textContent = f.name + ' · ' + BW.rows.length + ' task' + (BW.rows.length === 1 ? '' : 's') + ' · loaded ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + '. Only kept until you close the page.';
       $('#bwShow').value = ''; $('#bwTeam').value = ''; render(); toast('Loaded ' + BW.rows.length + ' build work tasks');
     } catch (e) { toast(e.message || 'Couldn\'t read that file.'); }
   }
   fileLoader(pane, $('#bwFile'), load);
-  ['#bwQ'].forEach(s => $(s).addEventListener('input', render));
-  ['#bwShow', '#bwTeam'].forEach(s => $(s).addEventListener('change', render));
+  ['#bwQ'].forEach(s => $(s).addEventListener('input', () => render(true)));
+  ['#bwShow', '#bwTeam'].forEach(s => $(s).addEventListener('change', () => render(true)));
+  $('#bwSum').addEventListener('change', e => {
+    const i = e.target.closest('[data-hk]'); if (!i) return;
+    const v = Math.min(40, Math.max(0.25, Math.round((+i.value || 1) * 4) / 4)); HRS[i.dataset.hk] = v; LS.set('ew.bwhours', HRS); render();
+    toast('Re-planned with ' + v + ' hours each');
+  });
   $('#bwStats').addEventListener('click', e => { const b = e.target.closest('[data-show]'); if (!b) return; $('#bwShow').value = b.dataset.show; render(); $('#bwT').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   $('#bwCopy').addEventListener('click', () => {
     const rows = BW.view || [];

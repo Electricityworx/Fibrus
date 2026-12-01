@@ -2,10 +2,30 @@
    The export holds customer details, so it's only kept in memory: nothing is saved or shared. */
 (() => {
   const pane = $('#pane-surveys');
-  const SV = { rows: [], file: '', at: null, st: { sort: 'due', dir: 1 } };
-  const opt = Object.assign({ sla: 5, count: 'work' }, LS.get('ew.surveys', {}));
-  $('#svSla').value = opt.sla; $('#svCount').value = opt.count;
-  const map = MiniMap.create($('#svMap'), i => { const r = SV.view && SV.view[i]; if (r) highlight(r); });
+  const SV = { rows: [], file: '', at: null, buf: null, st: { sort: 'due', dir: 1 } };
+  const opt = Object.assign({ sla: 5, count: 'work', mins: 45 }, LS.get('ew.surveys', {}));
+  $('#svSla').value = opt.sla; $('#svCount').value = opt.count; $('#svMins').value = opt.mins;
+  const byIst = k => SV.rows.find(r => r.ist === k);
+  const hasLL = r => isFinite(r.lat) && isFinite(r.lon) && r.lat !== 0;
+  const ctl = planView({
+    pre: 'sv', roles: ['Survey'], noun: 'survey', nouns: 'surveys', Nouns: 'Surveys', personWord: 'surveyor', peopleWord: 'surveyors', dueWord: 'SLA date', dueWordShort: 'SLA',
+    peopleOpts: { perLabel: 'Surveys a day', none: 'No surveyors yet. Add each one with their home postcode, so their day starts from home.', addLabel: 'Add surveyor' },
+    has: () => SV.rows.length > 0,
+    jobs: ({ from, keep }) => SV.rows.filter(r => r.state !== 'done').map(r => ({ k: r.ist, r, ll: hasLL(r) ? [r.lat, r.lon] : null, mins: +opt.mins || 45, due: r.due ? SH.iso(r.due) : null, role: 'Survey', fix: keep && r.planned && SH.iso(r.planned) >= from ? SH.iso(r.planned) : null })),
+    statusPts: () => (SV.view || []).filter(hasLL).map(r => ({ k: r.ist, lat: r.lat, lon: r.lon, color: STATUS_COL[r.state], title: r.ist + ' ' + r.town, html: '<b>' + esc(r.ist) + '</b> · ' + esc(r.ord) + '<br>' + esc(r.cust) + '<br>' + addr(r) + '<br>SLA due <b>' + esc(SH.fmt(r.due)) + '</b> (' + esc(leftTxt(r) || STATE[r.state]) + ')<br>Booked: ' + bookTxt(r) })),
+    statusLegend: () => ['over', 'today', 'soon', 'ok', 'done'].map(k => '<span><i style="background:' + STATUS_COL[k] + '"></i>' + STATE[k] + '</span>').join(''),
+    short: j => j.r.ist + ' ' + j.r.town,
+    stopHtml: j => '<b>' + esc(j.r.ist) + '</b> ' + esc(titleCase(j.r.town)) + ', ' + esc([j.r.num, titleCase(j.r.street)].filter(Boolean).join(' ')) + ' <span class="mute">' + esc(j.r.pc) + '</span>',
+    text: j => j.r.ist + ' ' + [j.r.num, titleCase(j.r.street), titleCase(j.r.town)].filter(Boolean).join(' ') + ' ' + j.r.pc + ' (' + j.r.cust + ')',
+    rowHeads: ['Survey', 'ORD', 'Customer', 'Address', 'Post code', 'SLA due'],
+    rowCells: j => [j.r.ist, j.r.ord, j.r.cust, [j.r.num, j.r.street, j.r.town].filter(Boolean).join(' '), j.r.pc, j.r.due ? SH.fmt(j.r.due) : ''],
+    planFile: 'Survey plan',
+    highlight: k => { const r = byIst(k); if (r) highlight(r); },
+    redraw: () => render(true),
+    buf: () => SV.buf, file: () => SV.file, dynCol: /^planned survey date$/i,
+    dynDates: P => { const m = new Map(); for (const r of P.routes) for (const s of r.stops) if (!s.cont && !m.has(s.j.k)) m.set(s.j.k, r.iso); return m; }
+  });
+  ctl.bindTable($('#svT'));
 
   function parse(x) {
     const H = x.heads, c = re => SH.col(H, re);
@@ -58,11 +78,12 @@
     });
   }
 
-  function render() {
+  function render(noPlan) {
     const has = SV.rows.length > 0;
     $('#svEmpty').hidden = has; $('#svBody').hidden = !has; $('#svStats').hidden = !has;
     if (!has) return;
     compute();
+    if (!noPlan) ctl.run();
     const open = SV.rows.filter(r => r.state !== 'done'), cnt = k => open.filter(r => r.state === k).length, nb = open.filter(r => r.book === 'nobook').length;
     const unit = opt.count === 'cal' ? 'calendar' : 'working';
     $('#svLede').textContent = open.length + ' open survey' + (open.length === 1 ? '' : 's') + '. The SLA is ' + opt.sla + ' ' + unit + ' days from the day ' + (SV.rows[0].authFrom === 'auth' ? 'each was authorised' : 'Fibrus authorised it (the Created On date)') + '.';
@@ -74,39 +95,39 @@
     sortTable($('#svT'), [
       { k: 'due', t: 'SLA due', c: 'nw', v: r => r.due ? +r.due : 9e15, h: r => '<b>' + esc(SH.fmt(r.due)) + '</b><div class="sub">' + esc(leftTxt(r)) + '</div>' },
       { k: 'state', t: 'Status', c: 'nw', v: r => ['over', 'today', 'soon', 'ok', 'done'].indexOf(r.state), h: pill },
-      { k: 'ist', t: 'Survey', c: 'nw', v: r => r.ist, h: r => '<b>' + esc(r.ist) + '</b><div class="sub">' + esc(r.ord) + '</div>' },
+      { k: 'ist', t: 'Survey', c: 'nw', v: r => r.ist, h: r => '<b>' + esc(r.ist) + '</b><div class="sub">' + esc(r.ord) + (r.olt ? ', ' + esc(r.olt) : '') + '</div>' },
       { k: 'addr', t: 'Customer and address', v: r => r.town + r.street, c: 'wide', h: r => '<b>' + esc(r.cust) + '</b><div class="sub">' + addr(r) + '</div>' },
-      { k: 'olt', t: 'OLT', v: r => r.olt, h: r => esc(r.olt) },
       { k: 'auth', t: 'Authorised', c: 'nw', v: r => r.auth ? +r.auth : 0, h: r => esc(SH.fmt(r.auth)) },
-      { k: 'book', t: 'Survey booked', v: r => r.planned ? +r.planned : 9e15, h: bookTxt },
-      { k: 'cont', t: 'Contacted', v: r => r.contacted, h: r => esc(r.contacted || '–') },
-      { k: 'out', t: 'Outcome', v: r => r.outcome, h: r => esc(r.outcome || '–') },
-      { k: 'mod', t: 'Last changed by', v: r => r.modBy, h: r => esc(r.modBy) }
+      { k: 'book', t: 'Booked in Dynamics', v: r => r.planned ? +r.planned : 9e15, h: r => bookTxt(r) + (r.contacted ? '<div class="sub">Customer contacted: ' + esc(r.contacted) + '</div>' : '') + (r.outcome ? '<div class="sub">Outcome: ' + esc(r.outcome) + '</div>' : '') + (r.modBy ? '<div class="sub">Last changed by ' + esc(r.modBy) + '</div>' : '') },
+      { k: 'plan', t: 'Plan', c: 'plcell', v: r => { const w = ctl.where(r.ist); return w ? w.iso + (w.stop ? String(w.stop.arr).padStart(5, '0') : '') : 'z'; }, h: r => r.state === 'done' ? '' : ctl.cell(r.ist) },
+
     ], rows.map(r => Object.assign(r, { cls: 'st-' + r.state })), SV.st);
-    SV.st.onRow = i => map.focus(i);
-    map.set(rows.map(r => ({ lat: r.lat, lon: r.lon, color: STATUS_COL[r.state], title: r.ist + ' ' + r.town, html: '<b>' + esc(r.ist) + '</b> · ' + esc(r.ord) + '<br>' + esc(r.cust) + '<br>' + addr(r) + '<br>SLA due <b>' + esc(SH.fmt(r.due)) + '</b> (' + esc(leftTxt(r) || STATE[r.state]) + ')<br>Booked: ' + bookTxt(r) })));
-    $('#svLegend').innerHTML = ['over', 'today', 'soon', 'ok', 'done'].map(k => '<span><i style="background:' + STATUS_COL[k] + '"></i>' + STATE[k] + '</span>').join('');
+    SV.st.onRow = i => ctl.focus(SV.view[i] ? SV.view[i].ist : '');
+    ctl.draw();
   }
   function highlight(r) { const tr = [...$('#svT').querySelectorAll('tbody tr')].find(t => t.textContent.includes(r.ist)); if (tr) { tr.scrollIntoView({ block: 'center', behavior: 'smooth' }); tr.classList.add('flash'); setTimeout(() => tr.classList.remove('flash'), 1600); } }
 
   async function load(f) {
     try {
-      const x = await readExport(await f.arrayBuffer());
-      SV.rows = parse(x); SV.file = f.name; SV.at = new Date();
+      const buf = await f.arrayBuffer(); SV.buf = buf.slice(0);
+      const x = await readExport(buf);
+      SV.rows = parse(x); SV.file = f.name; SV.at = new Date(); ctl.clearLocks();
       $('#svFileS').textContent = f.name + ' · ' + SV.rows.length + ' survey' + (SV.rows.length === 1 ? '' : 's') + ' · loaded ' + SV.at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + '. Only kept until you close the page.';
       $('#svShow').value = ''; render(); toast('Loaded ' + SV.rows.length + ' surveys');
     } catch (e) { toast(e.message || 'Couldn\'t read that file.'); }
   }
   fileLoader(pane, $('#svFile'), load);
-  $('#svQ').addEventListener('input', render);
-  $('#svShow').addEventListener('change', render);
+  $('#svQ').addEventListener('input', () => render(true));
+  $('#svShow').addEventListener('change', () => render(true));
+  $('#svMins').addEventListener('change', () => { opt.mins = Math.min(240, Math.max(10, Math.round(+$('#svMins').value || 45))); $('#svMins').value = opt.mins; LS.set('ew.surveys', opt); render(); });
   $('#svSla').addEventListener('change', () => { opt.sla = Math.min(30, Math.max(1, Math.round(+$('#svSla').value || 5))); $('#svSla').value = opt.sla; LS.set('ew.surveys', opt); render(); });
   $('#svCount').addEventListener('change', () => { opt.count = $('#svCount').value; LS.set('ew.surveys', opt); render(); });
   $('#svStats').addEventListener('click', e => { const b = e.target.closest('[data-show]'); if (!b) return; $('#svShow').value = b.dataset.show; render(); $('#svT').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   $('#svCopy').addEventListener('click', () => {
     const rows = SV.view || [];
-    const t = [['SLA due', 'Status', 'Survey', 'ORD', 'Customer', 'Address', 'Post code', 'OLT', 'Authorised', 'Survey booked', 'Customer contacted', 'Outcome'].join('\t'),
-      ...rows.map(r => [SH.fmt(r.due), STATE[r.state] + (leftTxt(r) ? ' (' + leftTxt(r) + ')' : ''), r.ist, r.ord, r.cust, [r.num, r.street, r.town].filter(Boolean).join(' '), r.pc, r.olt, SH.fmt(r.auth), r.planned ? SH.fmt(r.planned) : 'Not booked', r.contacted, r.outcome].join('\t'))].join('\n');
+    const pl = r => { const w = ctl.where(r.ist); return w ? (PP[w.pid] || {}).name + ' ' + SH.fmt(SH.fromIso(w.iso)) : ''; };
+    const t = [['SLA due', 'Status', 'Survey', 'ORD', 'Customer', 'Address', 'Post code', 'OLT', 'Authorised', 'Booked in Dynamics', 'Plan', 'Customer contacted', 'Outcome'].join('\t'),
+      ...rows.map(r => [SH.fmt(r.due), STATE[r.state] + (leftTxt(r) ? ' (' + leftTxt(r) + ')' : ''), r.ist, r.ord, r.cust, [r.num, r.street, r.town].filter(Boolean).join(' '), r.pc, r.olt, SH.fmt(r.auth), r.planned ? SH.fmt(r.planned) : 'Not booked', pl(r), r.contacted, r.outcome].join('\t'))].join('\n');
     copyText(t, 'Copied ' + rows.length + ' surveys');
   });
   window.SURVEYS = { load, rows: () => SV.rows };

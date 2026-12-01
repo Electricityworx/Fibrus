@@ -233,7 +233,8 @@
     // this week and next
     const mon = SH.addDays(SH.today(), -((SH.today().getUTCDay() + 6) % 7));
     const wk = [];
-    for (let i = 0; i < 12; i++) { const d = SH.addDays(mon, i); if (!SH.isWork(d)) continue; const iso = SH.iso(d); if (dayIdx(iso) < 0) continue; wk.push([iso, dayStats(iso).away]); }
+    const hand = typeof bookedOff === 'function' ? bookedOff() : [];
+    for (let i = 0; i < 12; i++) { const d = SH.addDays(mon, i); if (!SH.isWork(d)) continue; const iso = SH.iso(d); if (dayIdx(iso) < 0) continue; wk.push([iso, dayStats(iso).away.concat(hand.filter(x => x.r.from <= iso && iso <= x.r.to).map(x => [{ name: x.name + (x.kind === 'p' ? ' (' + x.role.toLowerCase() + ')' : '') }, 'O']))]); }
     const todayAway = (wk.find(w => w[0] === T) || [T, []])[1];
     $('#toStats').innerHTML = [['', crews.filter(c => c.label && !c.partOf).length, 'crews on the rota'], [todayAway.length ? 'hot' : '', todayAway.length, 'not available today'], ['', wk.filter(w => w[0] > T).reduce((s, w) => s + w[1].length, 0), 'crew-days away in the next two weeks']]
       .map(([h, v, l]) => '<div class="ph-stat' + (h ? ' hot' : '') + '"><b>' + v + '</b><span>' + l + '</span></div>').join('');
@@ -286,6 +287,7 @@
   });
   $('#fcRate').addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (!b) return; opt.rate = +b.dataset.r; saveOpt(); renderForecast(); });
   window.addEventListener('tabshown', e => { if (e.detail === 'forecast') renderForecast(); if (e.detail === 'timeoff') renderTimeoff(); });
+  ['people-changed', 'timeoff-changed'].forEach(ev => window.addEventListener(ev, () => { if (FC && !$('#pane-timeoff').hidden) renderTimeoff(); }));
   window.addEventListener('resize', () => { if (FC && !$('#pane-forecast').hidden) renderForecast(); });
   renderAll();
   window.FORECAST = { load, data: () => FC };

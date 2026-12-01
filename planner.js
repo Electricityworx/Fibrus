@@ -1,0 +1,296 @@
+/* Plans surveys and build work: who does each job, on which day, and in what order.
+   Most urgent first (against the SLA or required date), grouped by area, within each person's day and limit.
+   Distances are straight lines × 1.25 at 45 km/h, plus a few minutes to park: close enough to group jobs sensibly. */
+const PLAN_COL = ['#2E6FD8', '#D9480F', '#2B8A3E', '#9C36B5', '#C2255C', '#0B7285', '#9A6700', '#5F3DC4', '#495057', '#A61E4D'];
+const NI_MID = [54.64, -6.74]; // Cookstown: where a run starts if someone's home isn't set
+const gkm = (a, b) => { const t = Math.PI / 180, dl = (b[0] - a[0]) * t, dn = (b[1] - a[1]) * t, x = Math.sin(dl / 2) ** 2 + Math.cos(a[0] * t) * Math.cos(b[0] * t) * Math.sin(dn / 2) ** 2; return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(x))) * 1.25; };
+const dmin = k => k <= 0.05 ? 0 : k / 45 * 60 + 4;
+const hhmm = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(Math.round(m % 60)).padStart(2, '0');
+const roundTo5 = m => Math.round(m / 5) * 5;
+
+/* jobs:   [{k, ll:[lat,lon]|null, mins, due:iso|null, role, fix:iso|null, lock:{pid, iso}|null}]
+   people: [{id, name, role, ll:[lat,lon]|null, per, s, f (minutes from midnight), works(iso)}] */
+function planWork(o) {
+  const days = [];
+  for (let d = SH.fromIso(o.from), i = 0; days.length < (o.nDays || 30) && i < 120; i++, d = SH.addDays(d, 1)) { const iso = SH.iso(d); if (o.people.some(p => p.works(iso))) days.push(iso); }
+  const R = new Map(), at = new Map(), P = Object.fromEntries(o.people.map(p => [p.id, p]));
+  const route = (p, iso) => { const k = p.id + '|' + iso; if (!R.has(k)) R.set(k, { p, iso, stops: [], block: false }); return R.get(k); };
+  const home = p => p.ll || NI_MID, dayLen = p => p.f - p.s;
+  const jobs = o.jobs.filter(j => j.ll && !j.skip), noLoc = o.jobs.filter(j => !j.ll && !j.skip);
+  function stats(p, stops) { let km = 0, t = 0, prev = home(p); for (const s of stops) { const g = gkm(prev, s.j.ll); km += g; t += dmin(g) + s.m; prev = s.j.ll; } const g = gkm(prev, home(p)); return { km: km + g, t: t + dmin(g) }; }
+  function bestIns(r, j) { const p = r.p, pts = [home(p), ...r.stops.map(s => s.j.ll), home(p)]; let i0 = 0, bd = Infinity; for (let i = 0; i < pts.length - 1; i++) { const d = gkm(pts[i], j.ll) + gkm(j.ll, pts[i + 1]) - gkm(pts[i], pts[i + 1]); if (d < bd) { bd = d; i0 = i; } } return { i: i0, d: bd }; }
+  function fits(r, j, ins) { if (r.block || r.stops.length >= r.p.per) return false; const st = r.stops.slice(); st.splice(ins.i, 0, { j, m: j.mins }); return stats(r.p, st).t <= dayLen(r.p) + 10; }
+  const onSite = (p, j) => Math.max(60, dayLen(p) - 2 * dmin(gkm(home(p), j.ll))); // a day's work on site for a job that takes days
+  const isLong = (p, j) => j.mins > onSite(p, j);
+  function put(r, j, ins) { r.stops.splice(ins ? ins.i : r.stops.length, 0, { j, m: j.mins }); at.set(j.k, [r]); }
+  function putLong(r, j) { // a job longer than a day: this day and the person's next working days
+    const a = onSite(r.p, j); let rem = j.mins; const list = [];
+    for (const iso of days) {
+      if (iso < r.iso || !r.p.works(iso)) continue;
+      const x = route(r.p, iso); if (iso !== r.iso && x.stops.length) break;
+      const m = Math.min(rem, a); x.stops.push({ j, m, cont: iso !== r.iso }); x.block = true; list.push(x); rem -= m;
+      if (rem <= 0) break;
+    }
+    at.set(j.k, list);
+  }
+  // 1. what you've fixed yourself
+  for (const j of jobs) if (j.lock && P[j.lock.pid]) { const r = route(P[j.lock.pid], j.lock.iso); if (isLong(r.p, j) && !r.stops.length) putLong(r, j); else put(r, j, bestIns(r, j)); j.locked = true; }
+  const last = days[days.length - 1] || o.from;
+  const later = jobs.filter(j => !at.has(j.k) && j.fix && j.fix > last);
+  // 2. day by day
+  const W = 6; // km a day of slack is worth: the most urgent work goes first, then what's nearby
+  for (const iso of days) {
+    const avail = o.people.filter(p => p.works(iso)), D = SH.fromIso(iso);
+    const slack = new Map(jobs.filter(j => !at.has(j.k) && j.due).map(j => [j.k, Math.max(-10, Math.min(20, SH.workBetween(D, SH.fromIso(j.due))))]));
+    // booked on this day: keep the date, choose who
+    for (const j of jobs) {
+      if (at.has(j.k) || j.fix !== iso) continue;
+      let best = null, bc = Infinity;
+      for (const p of avail) { if (p.role !== j.role) continue; const r = route(p, iso), ins = bestIns(r, j), c = (r.block ? 5000 : 0) + (fits(r, j, ins) ? 0 : 1000) + ins.d; if (c < bc) { bc = c; best = { r, ins }; } }
+      if (best) { if (isLong(best.r.p, j) && !best.r.stops.length) putLong(best.r, j); else put(best.r, j, best.ins); }
+    }
+    for (let moved = true; moved;) {
+      moved = false;
+      const order = avail.map(p => route(p, iso)).filter(r => !r.block).sort((a, b) => a.stops.length - b.stops.length || a.p.name.localeCompare(b.p.name));
+      for (const r of order) {
+        if (r.block || r.stops.length >= r.p.per) continue;
+        let best = null, bc = Infinity;
+        for (const j of jobs) {
+          if (at.has(j.k) || j.role !== r.p.role || j.fix) continue;
+          const sl = j.due ? slack.get(j.k) : 20, long = isLong(r.p, j);
+          if (long && r.stops.length) continue;
+          const ins = bestIns(r, j);
+          if (r.stops.length && ins.d > 40 && sl > 1) continue; // no big detours for work that can wait
+          if (!long && !fits(r, j, ins)) continue;
+          const c = (r.stops.length ? ins.d : gkm(home(r.p), j.ll)) + W * sl;
+          if (c < bc) { bc = c; best = { j, ins, long }; }
+        }
+        if (best) { if (best.long) putLong(r, best.j); else put(r, best.j, best.ins); moved = true; }
+      }
+    }
+  }
+  // 3. the best order for each run, and times
+  const len = (p, a) => stats(p, a).km;
+  function order(p, st) {
+    if (st.length < 2) return st;
+    const rest = st.slice(), out = []; let cur = home(p);
+    while (rest.length) { let bi = 0, bd = Infinity; rest.forEach((s, i) => { const d = gkm(cur, s.j.ll); if (d < bd) { bd = d; bi = i; } }); const s = rest.splice(bi, 1)[0]; out.push(s); cur = s.j.ll; }
+    let best = out, bl = len(p, out);
+    for (let imp = true, n = 0; imp && n < 50; n++) { imp = false; for (let i = 0; i < best.length - 1; i++) for (let k = i + 1; k < best.length; k++) { const c = best.slice(0, i).concat(best.slice(i, k + 1).reverse(), best.slice(k + 1)), l = len(p, c); if (l < bl - 0.01) { best = c; bl = l; imp = true; } } }
+    return best;
+  }
+  const routes = [...R.values()].filter(r => r.stops.length);
+  for (const r of routes) {
+    r.stops = order(r.p, r.stops);
+    let t = r.p.s, prev = home(r.p), km = 0;
+    r.stops.forEach((s, i) => { const g = gkm(prev, s.j.ll); km += g; t += dmin(g); s.arr = t; t += s.m; s.dep = t; s.n = i + 1; prev = s.j.ll; });
+    const g = gkm(prev, home(r.p)); r.km = km + g; r.end = t + dmin(g); r.over = r.end > r.p.f + 5;
+  }
+  routes.sort((a, b) => a.iso.localeCompare(b.iso) || a.p.name.localeCompare(b.p.name));
+  const unplanned = jobs.filter(j => !at.has(j.k) && !later.includes(j)).concat(noLoc);
+  return { days, routes, at, unplanned, later, noLoc };
+}
+
+/* ---------- a few file helpers ---------- */
+// Put a date into an exported cell, keeping the column's date format so Dynamics reads it back as a date.
+function setDateCell(raw, ref, iso) {
+  const serial = Math.round((SH.fromIso(iso) - Date.UTC(1899, 11, 30)) / 864e5);
+  raw = setCell(raw, ref, 'x'); // makes sure the cell exists
+  const p = (raw.match(/<(\w+:)?sheetData\b/) || [])[1] || '', col = ref.replace(/\d+/g, '');
+  const re = new RegExp('<' + p + 'c\\b[^>]*\\br="' + ref + '"[^>]*?(?:/>|>[\\s\\S]*?</' + p + 'c>)'), m = raw.match(re); if (!m) return raw;
+  let s = (m[0].match(/\bs="(\d+)"/) || [])[1];
+  if (!s) { const o = raw.match(new RegExp('<' + p + 'c\\b[^>]*\\br="' + col + '(?!1")\\d+"[^>]*\\bs="(\\d+)"')) || raw.match(new RegExp('<' + p + 'c\\b[^>]*\\bs="(\\d+)"[^>]*\\br="' + col + '(?!1")\\d+"')); s = o ? o[1] : ''; }
+  return raw.replace(m[0], '<' + p + 'c r="' + ref + '"' + (s ? ' s="' + s + '"' : '') + '><' + p + 'v>' + serial + '</' + p + 'v></' + p + 'c>');
+}
+// Write planned dates back into the export, for importing into Dynamics. dates: Map of Name (IST) -> iso date.
+async function dynamicsFile(buf, file, colRe, dates) {
+  const x = await loadXlsx(buf);
+  const head = x.rows.find(r => Object.values(r.cells).some(v => /^name$/i.test(String(v).trim())));
+  if (!head) throw new Error('Couldn\'t find the Name column in the export.');
+  const colOf = re => Object.keys(head.cells).find(c => re.test(String(head.cells[c]).trim()));
+  const nc = colOf(/^name$/i), dc = colOf(colRe);
+  if (!dc) throw new Error('The export has no ' + colRe.source.replace(/\\b|\^|\$|\\s\*|\\/g, '') + ' column.');
+  let raw = x.raw, n = 0;
+  for (const r of x.rows) {
+    if (r.r <= head.r) continue;
+    const iso = dates.get(String(r.cells[nc] || '').trim()); if (!iso) continue;
+    const cur = r.cells[dc], serial = Math.round((SH.fromIso(iso) - Date.UTC(1899, 11, 30)) / 864e5);
+    if (typeof cur === 'number' && Math.floor(cur) === serial) continue;
+    raw = setDateCell(raw, dc + r.r, iso); n++;
+  }
+  if (!n) return 0;
+  const data = new TextEncoder().encode(raw);
+  const entries = x.entries.map(e => e.name === x.path ? { ...e, flags: 0, method: 0, crc: crc32(data), csize: data.length, usize: data.length, data } : e);
+  await save(file.replace(/\.xlsx$/i, '') + ' - planned.xlsx', writeZip(entries));
+  return n;
+}
+// A plain workbook from rows of values (first row is the heading).
+function simpleXlsx(rows, sheet) {
+  const enc = new TextEncoder(), xe = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const cn = i => { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+  const body = rows.map((r, ri) => '<row r="' + (ri + 1) + '">' + r.map((v, ci) => typeof v === 'number' ? '<c r="' + cn(ci) + (ri + 1) + '"><v>' + v + '</v></c>' : '<c r="' + cn(ci) + (ri + 1) + '" t="inlineStr"' + (ri === 0 ? ' s="1"' : '') + '><is><t xml:space="preserve">' + xe(v) + '</t></is></c>').join('') + '</row>').join('');
+  const widths = rows[0].map((_, ci) => Math.min(48, Math.max(8, ...rows.map(r => String(r[ci] ?? '').length + 2))));
+  const files = {
+    '[Content_Types].xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',
+    '_rels/.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+    'xl/workbook.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="' + xe(sheet).slice(0, 31) + '" sheetId="1" r:id="rId1"/></sheets></workbook>',
+    'xl/_rels/workbook.xml.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
+    'xl/styles.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf fontId="0"/><xf fontId="1" applyFont="1"/></cellXfs></styleSheet>',
+    'xl/worksheets/sheet1.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>' + widths.map((w, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>').join('') + '</cols><sheetData>' + body + '</sheetData><autoFilter ref="A1:' + cn(rows[0].length - 1) + rows.length + '"/></worksheet>'
+  };
+  const now = new Date(), time = now.getHours() << 11 | now.getMinutes() << 5 | now.getSeconds() >> 1, date = (now.getFullYear() - 1980) << 9 | (now.getMonth() + 1) << 5 | now.getDate();
+  return writeZip(Object.entries(files).map(([name, s]) => { const data = enc.encode(s); return { name, nameB: enc.encode(name), flags: 0, method: 0, time, date, crc: crc32(data), csize: data.length, usize: data.length, data }; }));
+}
+
+/* ---------- the Plan section on Surveys and Build work ---------- */
+function planView(cfg) {
+  const pre = cfg.pre, el = id => $('#' + pre + id);
+  const opt = Object.assign({ from: 1, keep: true }, LS.get('ew.plan.' + pre, {}));
+  const S = { plan: null, day: '', locks: {}, people: [], col: {}, pts: [] };
+  const saveOpt = () => LS.set('ew.plan.' + pre, opt);
+  el('From').value = String(opt.from); el('Keep').checked = !!opt.keep;
+  const map = MiniMap.create(el('Map'), i => { const p = S.pts[i]; if (p && p.k) cfg.highlight(p.k); });
+  const people = peopleList(el('People'), cfg.roles, cfg.peopleOpts);
+
+  function startDay() { let d = SH.today(); if (opt.from == 1 || !SH.isWork(d)) { d = SH.addDays(d, 1); while (!SH.isWork(d) && !Object.values(PP).some(p => cfg.roles.includes(p.role) && p.sat && d.getUTCDay() === 6)) d = SH.addDays(d, 1); } return SH.iso(d); }
+  function run() {
+    const ids = Object.keys(PP).filter(id => cfg.roles.includes(PP[id].role)).sort((a, b) => PP[a].name.localeCompare(PP[b].name));
+    S.col = {}; ids.forEach((id, i) => { S.col[id] = PLAN_COL[i % PLAN_COL.length]; });
+    S.people = ids.map(id => { const p = PP[id]; return { id, name: p.name, role: p.role, ll: p.lat != null ? [p.lat, p.lon] : null, per: p.per, s: hm(p.start), f: hm(p.fin), works: iso => ppWorks(p, iso) }; });
+    const from = startDay(), jobs = cfg.jobs({ from, keep: !!opt.keep });
+    for (const j of jobs) { const l = S.locks[j.k]; if (l === '-') j.skip = true; else if (l) j.lock = l; }
+    S.plan = S.people.length ? planWork({ jobs, people: S.people, from, nDays: 30 }) : null;
+    S.jobs = jobs; S.byK = new Map(jobs.map(j => [j.k, j]));
+    if (S.plan && S.day && !S.plan.routes.some(r => r.iso === S.day)) S.day = '';
+  }
+  const who = pid => (PP[pid] || {}).name || '';
+  const dayChip = iso => SH.fmt(SH.fromIso(iso));
+  function where(k) { const l = S.plan && S.plan.at.get(k); return l ? { pid: l[0].p.id, iso: l[0].iso, days: l.length, stop: l[0].stops.find(s => s.j.k === k) } : null; }
+
+  // The planned column in the table: who and which day, both changeable.
+  function cell(k) {
+    const j = S.byK && S.byK.get(k); if (!j) return '';
+    if (!S.people.length) return '<span class="mute">Add ' + esc(cfg.peopleWord) + '</span>';
+    const w = where(k), lk = S.locks[k];
+    if (lk === '-') return '<span class="mute">Left out</span> <button type="button" class="linkb" data-unlock="' + esc(k) + '">Plan it</button>';
+    const ppl = S.people.filter(p => p.role === j.role);
+    const days = S.plan ? S.plan.days.slice(0, 20) : [];
+    const di = w ? w.iso : '';
+    if (di && !days.includes(di)) days.unshift(di);
+    const late = w && j.due && w.iso > j.due;
+    return '<div class="plc' + (lk ? ' locked' : '') + '"><select data-lk="' + esc(k) + '" data-f="pid" aria-label="Who"><option value="">' + (w ? 'Not planned' : 'Not planned') + '</option>' + ppl.map(p => '<option value="' + p.id + '"' + (w && w.pid === p.id ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '<option value="-">Leave it out</option></select>' +
+      '<select data-lk="' + esc(k) + '" data-f="iso" aria-label="Day"' + (w ? '' : ' disabled') + '>' + (w ? '' : '<option>–</option>') + days.map(d => '<option value="' + d + '"' + (d === di ? ' selected' : '') + '>' + esc(dayChip(d)) + '</option>').join('') + '</select>' +
+      (w && w.stop ? '<span class="sub">' + (w.days > 1 ? w.days + ' days, ' : '') + 'stop ' + w.stop.n + ', about ' + hhmm(roundTo5(w.stop.arr)) + (late ? ' <span class="warn">after the due date</span>' : '') + '</span>' : !w && j.fix ? '<span class="sub">Booked ' + esc(dayChip(j.fix)) + '</span>' : !w ? '<span class="sub warn">' + esc(whyNot(j)) + '</span>' : '') +
+      (lk ? '<button type="button" class="linkb sm" data-unlock="' + esc(k) + '">Unlock</button>' : '') + '</div>';
+  }
+  function whyNot(j) {
+    if (!j.ll) return 'No location in the export';
+    if (S.plan && S.plan.later.includes(j)) return 'Booked for ' + dayChip(j.fix);
+    if (j.fix) return 'Booked ' + dayChip(j.fix) + ', but nobody is working';
+    if (!S.people.some(p => p.role === j.role)) return 'No ' + PP_ROLES[j.role].toLowerCase() + ' added';
+    return 'Doesn\'t fit in the next 30 working days';
+  }
+  function bindTable(t) {
+    t.addEventListener('change', e => {
+      const s = e.target.closest('[data-lk]'); if (!s) return;
+      const k = s.dataset.lk, w = where(k);
+      if (s.dataset.f === 'pid') {
+        if (s.value === '-') S.locks[k] = '-';
+        else if (!s.value) delete S.locks[k];
+        else S.locks[k] = { pid: s.value, iso: w && ppWorks(PP[s.value], w.iso) ? w.iso : (S.plan.days.find(d => ppWorks(PP[s.value], d)) || S.plan.days[0]) };
+      } else S.locks[k] = { pid: w ? w.pid : (S.people.find(p => p.role === S.byK.get(k).role) || S.people[0]).id, iso: s.value };
+      refresh(true);
+      const l = S.locks[k]; toast(l === '-' ? 'Left out of the plan' : l ? 'Locked to ' + who(l.pid) + ' on ' + dayChip(l.iso) + '. The rest has been re-planned.' : 'Unlocked');
+    });
+    t.addEventListener('click', e => { const b = e.target.closest('[data-unlock]'); if (!b) return; delete S.locks[b.dataset.unlock]; refresh(true); toast('Unlocked. The rest has been re-planned.'); });
+  }
+
+  function draw() {
+    const P = S.plan, chips = el('Days'), runs = el('Runs');
+    if (!cfg.has()) { el('PlanSec').hidden = true; return; }
+    el('PlanSec').hidden = false;
+    if (!P) {
+      el('PlanSum').innerHTML = 'Add ' + esc(cfg.peopleWord) + ' above, and the ' + esc(cfg.nouns) + ' are planned straight away.';
+      chips.innerHTML = ''; runs.innerHTML = '';
+      S.pts = cfg.statusPts(); map.set(S.pts); el('Legend').innerHTML = cfg.statusLegend();
+      return;
+    }
+    const planned = S.jobs.filter(j => P.at.has(j.k)).length, late = P.routes.reduce((n, r) => n + r.stops.filter(s => !s.cont && s.j.due && r.iso > s.j.due).length, 0);
+    const usedDays = [...new Set(P.routes.map(r => r.iso))], overDay = P.routes.filter(r => r.over).length;
+    el('PlanSum').innerHTML = '<b>' + planned + ' ' + esc(planned === 1 ? cfg.noun : cfg.nouns) + '</b> planned over ' + usedDays.length + ' working day' + (usedDays.length === 1 ? '' : 's') + ' for ' + S.people.length + ' ' + esc(S.people.length === 1 ? cfg.personWord : cfg.peopleWord) + ', from ' + esc(dayChip(startDay())) + '.' +
+      (late ? ' <span class="warn">' + late + ' after the ' + esc(cfg.dueWord) + '.</span>' : '') +
+      (P.unplanned.length ? ' <span class="warn">' + P.unplanned.length + ' couldn\'t be planned.</span>' : '') +
+      (overDay ? ' <span class="warn">' + overDay + ' run' + (overDay === 1 ? '' : 's') + ' finish late.</span>' : '') +
+      (P.later.length ? ' ' + P.later.length + ' already booked further ahead.' : '');
+    const cnt = iso => P.routes.filter(r => r.iso === iso).reduce((n, r) => n + r.stops.length, 0);
+    chips.innerHTML = '<button type="button" class="chip" data-day="" aria-pressed="' + (!S.day) + '">Everything</button>' + usedDays.slice(0, 15).map(d => '<button type="button" class="chip" data-day="' + d + '" aria-pressed="' + (S.day === d) + '">' + esc(dayChip(d)) + ' <span class="cn">' + cnt(d) + '</span></button>').join('');
+    if (!S.day) {
+      S.pts = cfg.statusPts(); map.set(S.pts); el('Legend').innerHTML = cfg.statusLegend();
+      const days = usedDays.slice(0, 10);
+      runs.innerHTML = '<div class="pb-table"><table class="dtable who-days"><thead><tr><th>Who</th>' + days.map(d => '<th class="n">' + esc(dayChip(d)) + '</th>').join('') + '</tr></thead><tbody>' +
+        S.people.map(p => '<tr><th><i class="sw" style="background:' + S.col[p.id] + '"></i>' + esc(p.name) + '</th>' + days.map(d => { const r = P.routes.find(x => x.p.id === p.id && x.iso === d), off = ppOffWhy(PP[p.id], d); return '<td class="n">' + (r ? '<button type="button" class="linkb" data-day="' + d + '">' + r.stops.length + '</button>' + (r.over ? ' <span class="warn" title="Finishes late">!</span>' : '') : off ? '<span class="mute">' + esc(off) + '</span>' : !p.works(d) ? '<span class="mute">–</span>' : '0') + '</td>'; }).join('') + '</tr>').join('') + '</tbody></table></div>' +
+        (P.unplanned.length ? '<div class="unpl"><h3>Not planned</h3><ul>' + P.unplanned.map(j => '<li><b>' + esc(cfg.short(j)) + '</b> <span class="mute">' + esc(whyNot(j)) + '</span></li>').join('') + '</ul></div>' : '');
+      return;
+    }
+    const day = S.day, rs = P.routes.filter(r => r.iso === day);
+    S.pts = []; const lines = [];
+    rs.forEach(r => {
+      const c = S.col[r.p.id], h = r.p.ll || NI_MID;
+      S.pts.push({ lat: h[0], lon: h[1], color: c, home: true, title: r.p.name + ' starts here', html: '<b>' + esc(r.p.name) + '</b><br>Starts here' });
+      r.stops.forEach(s => S.pts.push({ k: s.j.k, lat: s.j.ll[0], lon: s.j.ll[1], color: c, title: r.p.name + ' ' + s.n + ': ' + cfg.short(s.j), html: '<b>' + esc(r.p.name) + ', stop ' + s.n + '</b> about ' + hhmm(roundTo5(s.arr)) + '<br>' + cfg.stopHtml(s.j) }));
+      lines.push({ color: c, line: [h, ...r.stops.map(s => s.j.ll), h] });
+    });
+    map.set(S.pts, lines);
+    el('Legend').innerHTML = rs.map(r => '<span><i style="background:' + S.col[r.p.id] + '"></i>' + esc(r.p.name) + '</span>').join('') + '<span><i class="hm"></i>Home</span>';
+    const idle = S.people.filter(p => p.works(day) && !rs.some(r => r.p.id === p.id)), off = S.people.filter(p => !p.works(day) && ppOffWhy(PP[p.id], day));
+    runs.innerHTML = '<div class="runs">' + rs.map(r => '<section class="run" style="--pc:' + S.col[r.p.id] + '"><header><i></i><b>' + esc(r.p.name) + '</b><span>' + (r.block && r.stops.length === 1 ? esc(r.stops[0].cont ? 'carrying on' : 'all day') : r.stops.length + ' ' + esc(r.stops.length === 1 ? cfg.noun : cfg.nouns)) + ', ' + Math.round(r.km) + ' km, back about ' + hhmm(roundTo5(r.end)) + (r.over ? ' <span class="warn">after ' + esc(PP[r.p.id].fin) + '</span>' : '') + '</span></header><ol>' +
+      r.stops.map(s => '<li data-k="' + esc(s.j.k) + '"><span class="t">' + hhmm(roundTo5(s.arr)) + '</span><span class="w">' + cfg.stopHtml(s.j) + (s.cont ? ' <span class="mute">(carrying on)</span>' : '') + (s.j.locked ? ' <span class="mute">(locked)</span>' : '') + '</span>' + (s.j.due ? '<span class="d' + (day > s.j.due ? ' warn' : '') + '">' + esc(cfg.dueWordShort) + ' ' + esc(dayChip(s.j.due)) + '</span>' : '') + '</li>').join('') + '</ol></section>').join('') + '</div>' +
+      (idle.length || off.length ? '<p class="sm mute">' + [idle.length ? 'Nothing planned: ' + idle.map(p => esc(p.name)).join(', ') + '.' : '', off.length ? 'Off: ' + off.map(p => esc(p.name) + ' (' + esc(ppOffWhy(PP[p.id], day).toLowerCase()) + ')').join(', ') + '.' : ''].filter(Boolean).join(' ') + '</p>' : '');
+  }
+
+  function refresh(table) { run(); draw(); if (table) cfg.redraw(); }
+  el('Days').addEventListener('click', e => { const b = e.target.closest('[data-day]'); if (!b) return; S.day = b.dataset.day; draw(); });
+  el('Runs').addEventListener('click', e => { const b = e.target.closest('[data-day]'); if (b) { S.day = b.dataset.day; draw(); el('PlanSec').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; } const li = e.target.closest('li[data-k]'); if (li) cfg.highlight(li.dataset.k); });
+  el('From').addEventListener('change', () => { opt.from = +el('From').value; saveOpt(); refresh(true); });
+  el('Keep').addEventListener('change', () => { opt.keep = el('Keep').checked; saveOpt(); refresh(true); });
+  window.addEventListener('people-changed', () => { if (cfg.has()) refresh(true); });
+
+  // Downloads and copying
+  function planRows() {
+    const P = S.plan, out = [];
+    for (const r of P.routes) for (const s of r.stops) out.push([r.p.name, SH.fmt(SH.fromIso(r.iso)), s.n, hhmm(roundTo5(s.arr)), ...cfg.rowCells(s.j), s.cont ? 'carrying on' : '']);
+    return [['Who', 'Day', 'Stop', 'Arrive about', ...cfg.rowHeads, 'Note'], ...out];
+  }
+  el('DlPlan').addEventListener('click', async () => {
+    if (!S.plan || !S.plan.routes.length) { toast('There\'s no plan yet.'); return; }
+    await save(cfg.planFile + ' ' + SH.iso(SH.today()) + '.xlsx', simpleXlsx(planRows(), 'Plan'));
+  });
+  el('CopyPlan').addEventListener('click', () => {
+    if (!S.plan || !S.plan.routes.length) { toast('There\'s no plan yet.'); return; }
+    const P = S.plan, days = S.day ? [S.day] : [...new Set(P.routes.map(r => r.iso))];
+    let t = '';
+    for (const d of days) { t += (t ? '\n' : '') + cfg.Nouns + ' for ' + SH.fmt(SH.fromIso(d), { weekday: 'long' }) + '\n'; for (const r of P.routes.filter(x => x.iso === d)) { t += '\n' + r.p.name + ' (' + r.stops.length + ')\n'; r.stops.forEach(s => { t += '  ' + s.n + '. ' + hhmm(roundTo5(s.arr)) + ' ' + cfg.text(s.j) + (s.cont ? ' (carrying on)' : '') + '\n'; }); } }
+    copyText(t, 'Copied the plan' + (S.day ? ' for ' + dayChip(S.day) : ''));
+  });
+  el('DlDyn').addEventListener('click', async () => {
+    if (!S.plan || !cfg.buf()) { toast('Load the export first.'); return; }
+    try {
+      const n = await dynamicsFile(cfg.buf(), cfg.file(), cfg.dynCol, cfg.dynDates(S.plan));
+      if (!n) toast('Every planned date is already in Dynamics. Nothing to change.');
+    } catch (e) { toast(e.message || 'Couldn\'t make the file.'); }
+  });
+
+  function focus(k) {
+    const w = where(k);
+    if (w && S.day && S.day !== w.iso) { S.day = w.iso; draw(); }
+    const i = S.pts.findIndex(p => p.k === k); if (i >= 0) map.focus(i);
+  }
+  function pplSum() {
+    const ids = Object.keys(PP).filter(id => cfg.roles.includes(PP[id].role)), d1 = startDay(), offs = ids.filter(id => ppOffWhy(PP[id], d1));
+    el('PplSum').textContent = ids.length ? ids.length + ' ' + (ids.length === 1 ? cfg.personWord : cfg.peopleWord) + (offs.length ? '. Off ' + dayChip(d1) + ': ' + offs.map(id => PP[id].name).join(', ') : '') : 'None added yet';
+    if (!ids.length) el('PplSec').open = true;
+  }
+  window.addEventListener('people-changed', pplSum);
+  pplSum();
+  return { run, draw, refresh, cell, bindTable, where, focus, people, clearLocks: () => { S.locks = {}; S.day = ''; }, plan: () => S.plan };
+}

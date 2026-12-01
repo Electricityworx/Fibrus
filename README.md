@@ -10,6 +10,22 @@ The site has five tabs along the top:
 | **Install forecast** | Fibrus's monthly forecast against install capacity from the rota (install crews × installs per crew a day), with bookings by day | The Install forecast workbook |
 | **Time off** | Who's working, off, in GB, in England, training or closed each day, from the NI sheet of the same workbook. "Apply time off to the crew list" books those days off on the Orders crew list, so the reallocator leaves those crews out | The Install forecast workbook |
 
+### Planning surveys and build work
+
+Add your surveyors on **Surveys**, and your poling and civils teams on **Build work**, with where each one starts from. Once the export is loaded, the work is planned straight away:
+- who does each job, on which day, and in what order;
+- the most urgent first (against the SLA or the required date), then grouped by area;
+- within each person's day (start and finish times), their limit a day, and their days off.
+
+Surveys already booked keep their day. Build work already planned keeps its day, unless that's after the required date. Change who or which day in the table, and that job is locked while the rest is re-planned. Poles go to poling teams and everything else to civils; set how long each work item takes in the **Work to do** table.
+
+Each plan has three buttons:
+- **Download for Dynamics** gives you the export back with Planned Survey Date (or Planned Completion Date 1) filled in, ready to import.
+- **Download the plan** is an Excel list of each person's runs.
+- **Copy the plan** is ready to paste into a message.
+
+Book anyone off (install crews, surveyors, build teams) from **Time off → Book someone off**, or tap the days next to a surveyor or team. Install crews booked off aren't given jobs on Orders.
+
 On the NI sheet, an empty weekday cell filled red means the crew is off. 1 is a working day, 0.5 a half day; GB, ENG, closed, training and Add On are read as written. The row under each crew is their mate.
 
 ## Orders: the job reallocator
@@ -72,7 +88,8 @@ To remove someone, click **Remove** next to their email. They're cut off straigh
 | Zone colours | TomTom key and road-distance cache |
 | Desk-note ticks (by WO number) | Map view, filters and "Plan for" choice |
 | | Locks and "Give to" choices, until you download the file for Dynamics |
-| | Survey and build work exports: kept only until you close the page |
+| Surveyors and build teams: names, where they start from, hours, limits and time off | Survey and build work exports: kept only until you close the page |
+| | Hours for each build work item, and your plan options |
 | | The install forecast rota (staff names and days only), so Install forecast and Time off are ready next time. Time off you apply to the crew list is shared like any other time off |
 
 Changes reach everyone within a second or two, and the site shows who made them. If two people change the same crew at the same moment, the last save wins.
@@ -114,6 +131,8 @@ The site is plain HTML, CSS and JavaScript, with no build step. GitHub Pages ser
 | `tabs.js` | Switches between the tabs |
 | `sheets.js` | Reads any Excel file (values and cell colours), working days and NI bank holidays, sortable tables |
 | `minimap.js` | The map on Surveys and Build work |
+| `people.js` | Surveyors and build teams, and booking anyone off |
+| `planner.js` | Plans surveys and build work, and the Plan section on both pages |
 | `surveys.js` | The Surveys page |
 | `buildwork.js` | The Build work page |
 | `forecast.js` | The Install forecast and Time off pages |

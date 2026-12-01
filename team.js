@@ -14,7 +14,7 @@ pill.hidden = false; // only shown when this module loads (it can't from a file 
 
 const T = {
   state: 'loading', user: null, team: null, fb: null, auth: null, db: null,
-  remote: { crews: null, settings: undefined, zones: undefined, notes: undefined },
+  remote: { crews: null, settings: undefined, zones: undefined, notes: undefined, people: undefined },
   last: null, unsub: [], timers: {}, busy: false, err: ''
 };
 
@@ -67,8 +67,8 @@ function paint() {
   if (dlg.open) renderBox();
 }
 
-const SHARED = '<p class="sm" style="margin:0"><b>Shared with the team:</b> the crew list and everything set on each crew (capabilities, home postcodes, time off, limits), the Rules and job times, zone colours, and desk-note ticks.</p>' +
-  '<p class="sm" style="margin:0"><b>Stays on this computer:</b> the Dynamics exports and everything in them (customers, addresses, jobs), fail reports, your TomTom key, and your own map and plan settings. Locks and "Give to" choices are just for you, until you download the file.</p>';
+const SHARED = '<p class="sm" style="margin:0"><b>Shared with the team:</b> the crew list and everything set on each crew (capabilities, home postcodes, time off, limits), the Rules and job times, zone colours, desk-note ticks, and your surveyors and build teams with their time off.</p>' +
+  '<p class="sm" style="margin:0"><b>Stays on this computer:</b> the Dynamics exports and everything in them (customers, addresses, jobs, surveys, build work), fail reports, the install forecast rota, your TomTom key, and your own map and plan settings. Locks and "Give to" choices are just for you, until you download the file.</p>';
 
 function renderBox() {
   showErr(T.err); const s = T.state;
@@ -99,7 +99,7 @@ function renderBox() {
       '<div class="tbtns"><button type="button" class="btn pri" data-t="retry">Check again</button><button type="button" class="btn" data-t="out">Sign out</button></div>';
   } else if (s === 'member') {
     const mem = (T.team.members || []).slice().sort();
-    box.innerHTML = '<p>Signed in as <b>' + esc(me()) + '</b>. Changes to crews and Rules are shared with everyone below as soon as they\'re made.</p>' +
+    box.innerHTML = '<p>Signed in as <b>' + esc(me()) + '</b>. Changes to crews, surveyors, build teams and Rules are shared with everyone below as soon as they\'re made.</p>' +
       (T.last ? '<p class="sm mute" style="margin:0">Last change: ' + esc(T.last.by === me() ? 'by you' : 'by ' + T.last.by) + ', ' + esc(when(T.last.t)) + '.</p>' : '') +
       '<h3 style="margin:6px 0 0;font-size:15px">Team (' + mem.length + ')</h3><ul class="tmem">' + mem.map(m => '<li><span>' + esc(m) + (m === T.team.owner ? ' <span class="sm mute">owner</span>' : '') + '</span>' +
         (isOwner() && m !== T.team.owner ? '<button type="button" class="btn" data-t="rm" data-m="' + esc(m) + '">Remove</button>' : '') + '</li>').join('') + '</ul>' +
@@ -199,7 +199,7 @@ async function createTeam() {
 function stopSync() {
   T.unsub.forEach(u => { try { u(); } catch (e) {} }); T.unsub = [];
   Object.values(T.timers).forEach(clearTimeout); T.timers = {};
-  T.remote = { crews: null, settings: undefined, zones: undefined, notes: undefined };
+  T.remote = { crews: null, settings: undefined, zones: undefined, notes: undefined, people: undefined };
   T.last = null;
 }
 
@@ -226,7 +226,7 @@ function startSync() {
     paint();
   }, onErr));
   T.unsub.push(f.onSnapshot(f.collection(T.db, 'teams', TEAM_ID, 'crews'), onCrews, onErr));
-  for (const k of ['settings', 'zones', 'notes']) T.unsub.push(f.onSnapshot(ref('shared', k), s => onShared(k, s), onErr));
+  for (const k of ['settings', 'zones', 'notes', 'people']) T.unsub.push(f.onSnapshot(ref('shared', k), s => onShared(k, s), onErr));
 }
 
 function onCrews(snap) {
@@ -252,8 +252,8 @@ function onShared(kind, snap) {
   const x = snap.exists() ? snap.data({ serverTimestamps: 'estimate' }) : null;
   if (x) noteLast(x);
   const remote = x ? clean(kind === 'notes' ? (x.ticks || {}) : (x.data || {})) : null;
-  const get = { settings: () => window.APP.settings(), zones: () => window.APP.zones(), notes: () => window.APP.notes() }[kind];
-  const set = { settings: o => window.APP.setSettings(o), zones: o => window.APP.setZones(o), notes: o => window.APP.setNotes(o) }[kind];
+  const get = { settings: () => window.APP.settings(), zones: () => window.APP.zones(), notes: () => window.APP.notes(), people: () => (window.APP.people ? window.APP.people() : {}) }[kind];
+  const set = { settings: o => window.APP.setSettings(o), zones: o => window.APP.setZones(o), notes: o => window.APP.setNotes(o), people: o => window.APP.setPeople && window.APP.setPeople(o) }[kind];
   const local = get(), prev = T.remote[kind], first = prev === undefined;
   if (remote === null) { T.remote[kind] = {}; schedule(kind); paint(); return; } // nothing shared yet: send ours
   let merged;
@@ -267,8 +267,8 @@ function onShared(kind, snap) {
   T.remote[kind] = remote;
   if (!same(merged, local)) {
     set(merged);
-    if (kind !== 'notes') window.APP.refresh();
-    if (!first && x && !snap.metadata.hasPendingWrites) heard(x.by, kind === 'settings' ? 'Rules' : kind === 'zones' ? 'Zone colours' : 'Desk-note ticks');
+    if (kind !== 'notes' && kind !== 'people') window.APP.refresh();
+    if (!first && x && !snap.metadata.hasPendingWrites) heard(x.by, kind === 'settings' ? 'Rules' : kind === 'zones' ? 'Zone colours' : kind === 'people' ? 'Surveyors and build teams' : 'Desk-note ticks');
   }
   schedule(kind);
   paint();
@@ -291,7 +291,7 @@ async function push(kind) {
     return;
   }
   if (T.remote[kind] === undefined) return;
-  const local = { settings: () => window.APP.settings(), zones: () => window.APP.zones(), notes: () => window.APP.notes() }[kind](), prev = T.remote[kind] || {};
+  const local = { settings: () => window.APP.settings(), zones: () => window.APP.zones(), notes: () => window.APP.notes(), people: () => (window.APP.people ? window.APP.people() : {}) }[kind](), prev = T.remote[kind] || {};
   if (same(local, prev)) return;
   if (kind === 'notes') {
     const ticks = {};
