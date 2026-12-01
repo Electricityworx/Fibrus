@@ -98,7 +98,7 @@ const MiniMap = (() => {
     window.addEventListener('resize', () => { if (I.mode === 'svg' && visible()) drawSvg(); });
     return I;
   }
-  return { create };
+  return { create, lib: loadLib };
 })();
 
 // Colours used for status on the Surveys and Build work pages (dots, pills and the legend).

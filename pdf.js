@@ -13,7 +13,7 @@ const PDFW = (() => {
   const n = v => (Math.round(v * 100) / 100).toString();
 
   function create() {
-    const PW = 595.28, PH = 841.89, pages = []; let cur = null, img = null;
+    const PW = 595.28, PH = 841.89, pages = [], imgs = []; let cur = null;
     const D = {
       W: PW, H: PH,
       page() { cur = { ops: [], links: [] }; pages.push(cur); return D; },
@@ -25,7 +25,9 @@ const PDFW = (() => {
       circle(cx, cy, r, o) { o = o || {}; const k = 0.5523 * r, Y = PH - cy; cur.ops.push(rgb(o.fill || '#000') + ' rg ' + [n(cx + r), n(Y), 'm', n(cx + r), n(Y + k), n(cx + k), n(Y + r), n(cx), n(Y + r), 'c', n(cx - k), n(Y + r), n(cx - r), n(Y + k), n(cx - r), n(Y), 'c', n(cx - r), n(Y - k), n(cx - k), n(Y - r), n(cx), n(Y - r), 'c', n(cx + k), n(Y - r), n(cx + r), n(Y - k), n(cx + r), n(Y), 'c', 'f'].join(' ')); },
       link(x, y, w, h, url) { cur.links.push([n(x), n(PH - y - h), n(x + w), n(PH - y), url]); },
       // image: {bytes (JPEG), w, h} in pixels; drawn at x, y with width dw
-      image(im, x, y, dw) { img = im; const dh = dw * im.h / im.w; cur.ops.push('q ' + n(dw) + ' 0 0 ' + n(dh) + ' ' + n(x) + ' ' + n(PH - y - dh) + ' cm /Im1 Do Q'); return dh; },
+      image(im, x, y, dw) { let k = imgs.indexOf(im); if (k < 0) { imgs.push(im); k = imgs.length - 1; } const dh = dw * im.h / im.w; cur.ops.push('q ' + n(dw) + ' 0 0 ' + n(dh) + ' ' + n(x) + ' ' + n(PH - y - dh) + ' cm /Im' + (k + 1) + ' Do Q'); return dh; },
+      poly(pts, o) { o = o || {}; if (pts.length < 2) return; cur.ops.push(n(o.w || 1) + ' w 1 J 1 j ' + rgb(o.color || '#000') + ' RG ' + (o.dash ? '[' + o.dash.join(' ') + '] 0 d ' : '') + pts.map((p, i) => n(p[0]) + ' ' + n(PH - p[1]) + (i ? ' l' : ' m')).join(' ') + ' S' + (o.dash ? ' [] 0 d' : '')); },
+      circleS(cx, cy, r, o) { o = o || {}; const k = 0.5523 * r, Y = PH - cy; cur.ops.push(n(o.w || 1) + ' w ' + rgb(o.fill || '#fff') + ' rg ' + rgb(o.stroke || '#000') + ' RG ' + [n(cx + r), n(Y), 'm', n(cx + r), n(Y + k), n(cx + k), n(Y + r), n(cx), n(Y + r), 'c', n(cx - k), n(Y + r), n(cx - r), n(Y + k), n(cx - r), n(Y), 'c', n(cx - r), n(Y - k), n(cx - k), n(Y - r), n(cx), n(Y - r), 'c', n(cx + k), n(Y - r), n(cx + r), n(Y - k), n(cx + r), n(Y), 'c', 'B'].join(' ')); },
       width,
       // Split text into lines that fit a width
       wrap(s, size, maxW, bold) { const out = []; for (const para of String(s).split('\n')) { let line = ''; for (const w of para.split(/\s+/)) { const t = line ? line + ' ' + w : w; if (width(t, size, bold) <= maxW || !line) line = t; else { out.push(line); line = w; } } out.push(line); } return out; },
@@ -34,17 +36,17 @@ const PDFW = (() => {
         const add = x => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; };
         const obj = (i, body) => { offs[i] = len; add(i + ' 0 obj\n'); if (Array.isArray(body)) body.forEach(add); else add(body); add('\nendobj\n'); };
         add('%PDF-1.4\n'); add(new Uint8Array([37, 226, 227, 207, 211, 10]));
-        // 1 catalog, 2 pages, 3 F1, 4 F2, 5 image, then per page: page, content, annotations
-        const first = 6, ids = pages.map((_, i) => first + i * 2);
+        // 1 catalog, 2 pages, 3 F1, 4 F2, then the images, then for each page: the page and its content
+        const first = 5 + imgs.length, ids = pages.map((_, i) => first + i * 2);
+        const xo = imgs.length ? ' /XObject << ' + imgs.map((_, k) => '/Im' + (k + 1) + ' ' + (5 + k) + ' 0 R').join(' ') + ' >>' : '';
         obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
         obj(2, '<< /Type /Pages /Kids [' + ids.map(i => i + ' 0 R').join(' ') + '] /Count ' + pages.length + ' >>');
         obj(3, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
         obj(4, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
-        if (img) obj(5, ['<< /Type /XObject /Subtype /Image /Width ' + img.w + ' /Height ' + img.h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + img.bytes.length + ' >>\nstream\n', img.bytes, '\nendstream']);
-        else obj(5, '<< >>');
+        imgs.forEach((img, k) => obj(5 + k, ['<< /Type /XObject /Subtype /Image /Width ' + img.w + ' /Height ' + img.h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + img.bytes.length + ' >>\nstream\n', img.bytes, '\nendstream']));
         pages.forEach((p, i) => {
           const s = p.ops.join('\n'), annots = p.links.map(l => '<< /Type /Annot /Subtype /Link /Rect [' + l.slice(0, 4).join(' ') + '] /Border [0 0 0] /A << /S /URI /URI ' + pstr(l[4]) + ' >> >>');
-          obj(ids[i], '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + n(PW) + ' ' + n(PH) + '] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>' + (img ? ' /XObject << /Im1 5 0 R >>' : '') + ' >> /Contents ' + (ids[i] + 1) + ' 0 R' + (annots.length ? ' /Annots [' + annots.join(' ') + ']' : '') + ' >>');
+          obj(ids[i], '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + n(PW) + ' ' + n(PH) + '] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>' + xo + ' >> /Contents ' + (ids[i] + 1) + ' 0 R' + (annots.length ? ' /Annots [' + annots.join(' ') + ']' : '') + ' >>');
           obj(ids[i] + 1, '<< /Length ' + enc.encode(s).length + ' >>\nstream\n' + s + '\nendstream');
         });
         const total = first + pages.length * 2, xref = len;
@@ -64,7 +66,55 @@ const PDFW = (() => {
     if (!el.naturalWidth) return null;
     const w = Math.min(600, el.naturalWidth), h = Math.round(w * el.naturalHeight / el.naturalWidth), c = document.createElement('canvas');
     c.width = w; c.height = h; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(el, 0, 0, w, h);
-    try { const b64 = c.toDataURL('image/jpeg', 0.92).split(',')[1], bin = atob(b64), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); return { bytes, w, h }; } catch (e) { return null; }
+    try { return jpeg(c, 0.92); } catch (e) { return null; }
   }
-  return { create, logo };
+  function jpeg(c, q) { const bin = atob(c.toDataURL('image/jpeg', q).split(',')[1]), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); return { bytes, w: c.width, h: c.height }; }
+  return { create, logo, jpeg };
+})();
+
+/* Map pictures for PDFs: the street map (OpenFreeMap) drawn off screen, or a plain map with towns when that can't load.
+   Returns where each point lands, so runs and numbered stops are drawn on top as sharp lines. */
+const PDFMAP = (() => {
+  let M = null, box = null, dead = false;
+  const wait = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+  async function start() {
+    if (M) return M; if (dead) return null;
+    try {
+      if (!(await MiniMap.lib())) { dead = true; return null; }
+      box = document.createElement('div'); box.setAttribute('aria-hidden', 'true');
+      box.style.cssText = 'position:fixed;left:-4000px;top:0;width:1000px;height:600px;pointer-events:none';
+      document.body.append(box);
+      const m = new maplibregl.Map({ container: box, style: 'https://tiles.openfreemap.org/styles/positron', interactive: false, preserveDrawingBuffer: true, attributionControl: false, fadeDuration: 0, pixelRatio: 1.6, center: [-6.7, 54.6], zoom: 7 });
+      await wait(new Promise(res => m.once('load', res)), 15000); // a tile that fails to load doesn't stop the picture
+      M = m; return M;
+    } catch (e) { dead = true; stop(); return null; }
+  }
+  function stop() { try { if (M) M.remove(); } catch (e) {} M = null; if (box) box.remove(); box = null; dead = false; } // try again next time
+  // pts: [[lat, lon]], picture wPx × hPx
+  async function shot(pts, wPx, hPx) {
+    const m = await start(); if (!m) return null;
+    try {
+      box.style.width = wPx + 'px'; box.style.height = hPx + 'px'; m.resize();
+      const b = new maplibregl.LngLatBounds(); pts.forEach(([la, lo]) => b.extend([lo, la]));
+      const idle = new Promise(res => m.once('idle', res));
+      m.fitBounds(b, { padding: 70, maxZoom: 13, duration: 0 }); m.triggerRepaint();
+      await wait(idle, 15000).catch(() => {});
+      const img = PDFW.jpeg(m.getCanvas(), 0.8);
+      const proj = ([la, lo]) => { const p = m.project([lo, la]); return [p.x / wPx, p.y / hPx]; };
+      return { img, proj, credit: 'Map: \u00a9 OpenFreeMap, \u00a9 OpenMapTiles, \u00a9 OpenStreetMap contributors' };
+    } catch (e) { return null; }
+  }
+  // A plain map: fits the points into a box of the given shape (width / height), with nearby towns for reference.
+  function plain(pts, aspect) {
+    let la0 = Math.min(...pts.map(p => p[0])), la1 = Math.max(...pts.map(p => p[0])), lo0 = Math.min(...pts.map(p => p[1])), lo1 = Math.max(...pts.map(p => p[1]));
+    const kx = Math.cos((la0 + la1) / 2 * Math.PI / 180);
+    let w = Math.max((lo1 - lo0) * kx, 0.04), h = Math.max(la1 - la0, 0.04);
+    w *= 1.3; h *= 1.3;
+    if (w / h > aspect) h = w / aspect; else w = h * aspect;
+    const cx = (lo0 + lo1) / 2, cy = (la0 + la1) / 2;
+    const proj = ([la, lo]) => [0.5 + (lo - cx) * kx / w, 0.5 - (la - cy) / h];
+    const towns = (typeof TOWNS !== 'undefined' ? TOWNS : []).filter(t => { const [fx, fy] = proj([t[1], t[2]]); return fx > 0.02 && fx < 0.9 && fy > 0.04 && fy < 0.97; });
+    return { proj, towns };
+  }
+  return { shot, plain, stop };
 })();
