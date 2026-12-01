@@ -78,6 +78,8 @@ function planWork(o) {
     while (rest.length) { let bi = 0, bd = Infinity; rest.forEach((s, i) => { const d = gkm(cur, s.j.ll); if (d < bd) { bd = d; bi = i; } }); const s = rest.splice(bi, 1)[0]; out.push(s); cur = s.j.ll; }
     let best = out, bl = len(p, out);
     for (let imp = true, n = 0; imp && n < 50; n++) { imp = false; for (let i = 0; i < best.length - 1; i++) for (let k = i + 1; k < best.length; k++) { const c = best.slice(0, i).concat(best.slice(i, k + 1).reverse(), best.slice(k + 1)), l = len(p, c); if (l < bl - 0.01) { best = c; bl = l; imp = true; } } }
+    // start with whichever end is nearer home, so the drive before the first job is the shorter one
+    if (best.length > 1 && gkm(home(p), best[0].j.ll) > gkm(home(p), best[best.length - 1].j.ll) + 0.5) best = best.slice().reverse();
     return best;
   }
   const routes = [...R.values()].filter(r => r.stops.length);
@@ -206,7 +208,8 @@ function planView(cfg) {
     t.addEventListener('click', e => { const b = e.target.closest('[data-unlock]'); if (!b) return; delete S.locks[b.dataset.unlock]; refresh(true); toast('Unlocked. The rest has been re-planned.'); });
   }
 
-  function draw() {
+  function draw() { draw0(); if (cfg.afterDraw) cfg.afterDraw(); }
+  function draw0() {
     const P = S.plan, chips = el('Days'), runs = el('Runs');
     if (!cfg.has()) { el('PlanSec').hidden = true; return; }
     el('PlanSec').hidden = false;
@@ -251,7 +254,7 @@ function planView(cfg) {
 
   function refresh(table) { run(); draw(); if (table) cfg.redraw(); }
   el('Days').addEventListener('click', e => { const b = e.target.closest('[data-day]'); if (!b) return; S.day = b.dataset.day; draw(); });
-  el('Runs').addEventListener('click', e => { const b = e.target.closest('[data-day]'); if (b) { S.day = b.dataset.day; draw(); el('PlanSec').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; } const li = e.target.closest('li[data-k]'); if (li) cfg.highlight(li.dataset.k); });
+  el('Runs').addEventListener('click', e => { if (e.target.closest('input,select,textarea')) return; const b = e.target.closest('[data-day]'); if (b) { S.day = b.dataset.day; draw(); el('PlanSec').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; } const li = e.target.closest('li[data-k]'); if (li) cfg.highlight(li.dataset.k); });
   el('From').addEventListener('change', () => { opt.from = +el('From').value; saveOpt(); refresh(true); });
   el('Keep').addEventListener('change', () => { opt.keep = el('Keep').checked; saveOpt(); refresh(true); });
   window.addEventListener('people-changed', () => { if (cfg.has()) refresh(true); });
@@ -293,5 +296,5 @@ function planView(cfg) {
   }
   window.addEventListener('people-changed', pplSum);
   pplSum();
-  return { run, draw, refresh, cell, bindTable, where, focus, people, clearLocks: () => { S.locks = {}; S.day = ''; }, plan: () => S.plan };
+  return { run, draw, refresh, cell, bindTable, where, focus, people, day: () => S.day, col: id => S.col[id], clearLocks: () => { S.locks = {}; S.day = ''; }, plan: () => S.plan };
 }

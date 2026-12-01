@@ -270,3 +270,10 @@ input.hrs{width:5em;min-height:34px;text-align:right}
   .ppl td:nth-child(2),.ppl td:nth-child(4){grid-column:1/-1}
   .ppl td:nth-child(3){display:none}
 }
+
+/* ---------- poling job sheets ---------- */
+.poles{margin-top:22px;padding-top:16px;border-top:1px solid var(--line)}
+.poles h3{font-size:18px;margin:0 0 4px}
+.psz{display:flex;flex-wrap:wrap;gap:6px 10px}
+.psz label{display:grid;gap:2px;font-size:12px;color:var(--mute);font-weight:600}
+.psz input{width:10em;min-height:38px;font:inherit;font-size:15px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font-weight:400}

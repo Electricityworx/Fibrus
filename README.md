@@ -24,6 +24,8 @@ Each plan has three buttons:
 - **Download the plan** is an Excel list of each person's runs.
 - **Copy the plan** is ready to paste into a message.
 
+On Build work, **Poling job sheets** lets you type each pole's size, then download a PDF for the poling team: a page for each team and day, in the order of the run, with a Google Maps link for each job and for the whole run. Pole sizes are kept on that computer.
+
 Book anyone off (install crews, surveyors, build teams) from **Time off → Book someone off**, or tap the days next to a surveyor or team. Install crews booked off aren't given jobs on Orders.
 
 On the NI sheet, an empty weekday cell filled red means the crew is off. 1 is a working day, 0.5 a half day; GB, ENG, closed, training and Add On are read as written. The row under each crew is their mate.
