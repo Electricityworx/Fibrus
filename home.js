@@ -88,7 +88,7 @@ function buildScene(force){
   if(!force&&scene&&scene.key===key)return;
   const sc={key,nodes:[],edges:[],paths:[],labels:[]};
   if(key==='towns'){
-    const T=TOWNS.map(t=>({n:t[0],p:proj(t[1],t[2]),big:t[3]===1}));
+    const T=TOWNS.map(t=>({n:t[0],p:proj(t[1],t[2]),big:t[3]===1||t[4]==='home'})); // 'home': small places named on the home map too
     sc.nodes=T.map(t=>({p:t.p,r:t.big?2.6:1.6}));
     sc.labels=T.filter(t=>t.big).map(t=>({t:t.n,p:t.p}));
     const seen=new Set();
@@ -106,7 +106,7 @@ function buildScene(force){
       for(let q=1;q<pts.length;q++)sc.edges.push([pts[q-1],pts[q]]);
       if(b)sc.nodes.push({p:pts[0],r:3,base:true});
     }
-    sc.labels=TOWNS.filter(t=>t[3]===1).map(t=>({t:t[0],p:proj(t[1],t[2])}));
+    sc.labels=TOWNS.filter(t=>t[3]===1||t[4]==='home').map(t=>({t:t[0],p:proj(t[1],t[2])}));
   }
   scene=sc;
   const n=key==='towns'?Math.min(46,sc.paths.length):sc.paths.length*2;
