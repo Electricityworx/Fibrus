@@ -124,11 +124,13 @@ function renderCrewBox(){
  $('#cbOut').textContent=out.length?'Moved to other crews: '+out.map(i=>J[i].wo+' → '+(PL.cur[i]||'unassigned')).join(', ')+'.':'';
  const bk=(PL.origSets.get(e)||[]).filter(i=>J[i].hasXY),allK=bk.length&&bk.every(i=>kept.has(J[i].wo));
  const rj=old?[]:arr.filter(i=>J[i].hasXY),allR=rj.length&&rj.every(i=>isLocked(J[i],e,PL.orig[i]||''));
+ {const w=$('#cbSwapW');w.hidden=old||!c||!avail(e,PL.day);if(!w.hidden)$('#cbSwap').innerHTML=swapOpts(e)}
  const rb=$('#cbLockRun');rb.hidden=!rj.length||!c;rb.textContent=(allR?'Unlock ':'Lock ')+first(e)+'\'s '+(allR?'run':'new run');rb.dataset.all=allR?'1':'';
  const lb=$('#cbLock');lb.hidden=!bk.length||!c||!avail(e,PL.day);lb.textContent=(allK?'Unlock ':'Lock ')+first(e)+'\'s booked jobs';lb.dataset.all=allK?'1':'';
  b.hidden=false;
 }
 $('#cbX').onclick=()=>select(null);
+$('#cbSwap').onchange=()=>{const v=$('#cbSwap').value;if(v&&M.sel)swapDays(M.sel,v)};
 $('#cbLockRun').onclick=()=>{const e=M.sel;if(!e||!PL)return;const ids=(PL.sets.get(e)||[]).filter(i=>J[i].hasXY);
  if($('#cbLockRun').dataset.all){unlockRun(ids);toast('Unlocked '+first(e)+'\'s run. Re-planning.')}
  else{const n=lockRun(ids);toast('Locked '+n+' job'+(n===1?'':'s')+' with '+first(e)+'. Re-planning.')}
@@ -211,6 +213,20 @@ function moveOnly(i,e){if(!PL)return;const j=J[i];
  lockRun(PL.ids.filter(k=>k!==i&&PL.cur[k]&&J[k].hasXY&&!isLocked(J[k],PL.cur[k],PL.orig[k]||'')));
  MAN.set(j.wo,e);kept.delete(j.wo);RLK.delete(j.wo);JB=i;M.sel=e;M.hi=[i];run(false);
  toast(j.wo+' moved to '+first(e)+'. Every other job stays where it is.')}
+// Swap two crews' whole day: each takes the other's jobs, and every other job stays where it is
+function swapDays(a,b){if(!PL||!a||!b||a===b)return;
+ const A=(PL.sets.get(a)||[]).slice(),B=(PL.sets.get(b)||[]).slice(),ab=new Set(A.concat(B));
+ lockRun(PL.ids.filter(k=>!ab.has(k)&&PL.cur[k]&&J[k].hasXY&&!isLocked(J[k],PL.cur[k],PL.orig[k]||'')));
+ const put=(ids,e)=>ids.forEach(i=>{const wo=J[i].wo;RLK.delete(wo);if((PL.orig[i]||'')===e){MAN.delete(wo);kept.add(wo)}else{kept.delete(wo);MAN.set(wo,e)}});
+ put(A,b);put(B,a);
+ const nb=A.filter(i=>cant(CR[b],J[i])),na=B.filter(i=>cant(CR[a],J[i]));
+ JB=null;M.sel=a;M.hi=null;run(false);
+ toast('Swapped '+first(a)+'\'s and '+first(b)+'\'s days ('+A.length+' and '+B.length+' job'+(B.length===1?'':'s')+'). Nothing else has changed.'+(nb.length?' '+first(b)+' doesn\'t do '+nb.map(i=>J[i].wo).join(', ')+'.':'')+(na.length?' '+first(a)+' doesn\'t do '+na.map(i=>J[i].wo).join(', ')+'.':''))}
+function swapOpts(a){
+ const day=PL.day,A=PL.sets.get(a)||[];
+ const L=ENG.filter(e=>e!==a&&CR[e]&&!CR[e].removed&&avail(e,day)).map(e=>{const B=PL.sets.get(e)||[];return[e,B.length,A.filter(i=>cant(CR[e],J[i])).length+B.filter(i=>cant(CR[a],J[i])).length]}).sort((x,y)=>(y[1]>0)-(x[1]>0)||x[0].localeCompare(y[0]));
+ return '<option value="">Swap '+esc(first(a))+'\'s whole day with…</option>'+L.map(([e,n,w])=>'<option value="'+esc(e)+'">'+esc(e)+' · '+n+' job'+(n===1?'':'s')+(w?' · '+w+' job'+(w===1?'':'s')+' one of them doesn\'t do':'')+'</option>').join('');
+}
 function giveTo(i,e){const j=J[i];MAN.set(j.wo,e);kept.delete(j.wo);RLK.delete(j.wo);JB=i;toast(j.wo+' given to '+e+'. Re-planning.');M.hi=[i];run(false);if(PL&&PL.ids.includes(i))select(PL.cur[i]||null,[i]);renderJob()}
 function renderJob(){
  const b=$('#jobBox');if(JB==null||!PL||!PL.ids.includes(JB)){b.hidden=true;return}
