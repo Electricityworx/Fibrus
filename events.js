@@ -199,20 +199,25 @@ $('#jtCrew').addEventListener('change',()=>{JT.crew=$('#jtCrew').value;renderJob
 $('#jtType').addEventListener('change',()=>{JT.type=$('#jtType').value;renderJobsT()});
 $('#jtShow').addEventListener('change',()=>{JT.show=$('#jtShow').value;renderJobsT()});
 /* ---------- manual reassign ---------- */
-function giveOpts(i){
+function giveOpts(i,lab){
  const j=J[i],day=PL.day,now=PL.cur[i]||'',bs=BASES[day]||{};
  const L=ENG.filter(e=>e!==now&&CR[e]&&!CR[e].removed&&avail(e,day)).map(e=>{
   let d=1e9;const b=bs[e];if(b&&j.hasXY)d=dS(b,i);for(const k of PL.sets.get(e)||[])if(k!==i&&J[k].hasXY&&j.hasXY)d=Math.min(d,D(i,k));
   return[e,d,(PL.sets.get(e)||[]).length,cant(CR[e],j)]}).sort((a,b)=>a[1]-b[1]||a[0].localeCompare(b[0]));
- return '<option value="">Give to…</option>'+L.map(([e,d,n,w])=>'<option value="'+esc(e)+'">'+esc(e)+' · '+n+' job'+(n===1?'':'s')+(d<1e8?' · '+R(d)+' km away':'')+(w?' · doesn\'t do '+esc(w):'')+'</option>').join('');
+ return '<option value="">'+(lab||'Give to…')+'</option>'+L.map(([e,d,n,w])=>'<option value="'+esc(e)+'">'+esc(e)+' · '+n+' job'+(n===1?'':'s')+(d<1e8?' · '+R(d)+' km away':'')+(w?' · doesn\'t do '+esc(w):'')+'</option>').join('');
 }
+// Move just this job: every other job that day stays with the crew it's planned for (they're locked there)
+function moveOnly(i,e){if(!PL)return;const j=J[i];
+ lockRun(PL.ids.filter(k=>k!==i&&PL.cur[k]&&J[k].hasXY&&!isLocked(J[k],PL.cur[k],PL.orig[k]||'')));
+ MAN.set(j.wo,e);kept.delete(j.wo);RLK.delete(j.wo);JB=i;M.sel=e;M.hi=[i];run(false);
+ toast(j.wo+' moved to '+first(e)+'. Every other job stays where it is.')}
 function giveTo(i,e){const j=J[i];MAN.set(j.wo,e);kept.delete(j.wo);RLK.delete(j.wo);JB=i;toast(j.wo+' given to '+e+'. Re-planning.');M.hi=[i];run(false);if(PL&&PL.ids.includes(i))select(PL.cur[i]||null,[i]);renderJob()}
 function renderJob(){
  const b=$('#jobBox');if(JB==null||!PL||!PL.ids.includes(JB)){b.hidden=true;return}
  const i=JB,j=J[i],now=PL.cur[i]||'',was=PL.orig[i]||'',man=MAN.get(j.wo)===now&&!!now,kp=kept.has(j.wo);
  $('#jbT').innerHTML='<b>'+esc(j.wo)+'</b> · '+esc(j.town)+', '+esc(j.street)+' <span class="sm mute">'+esc([j.feed,j.len?Math.round(j.len)+' m':'',kindOf(j)].filter(Boolean).join(' · '))+'</span>'+(j.note?'<div class="sm mute" style="font-style:italic">Desk note: '+esc(j.note)+'</div>':'');
  $('#jbW').innerHTML=now===was?'With <b>'+esc(now||'nobody')+'</b>'+(kp?' (locked)':man?' (locked, your choice)':' (no change suggested)'):esc(was||'Unassigned')+' → <b>'+esc(now||'Unassigned')+'</b>'+(man?(RLK.has(j.wo)?' (locked)':' (your change)'):' (suggested)');
- $('#jbSel').innerHTML=giveOpts(i);
+ $('#jbSel').innerHTML=giveOpts(i,'Move to another engineer…');
  const kb=$('#jbKeep');
  if(now===was){kb.hidden=!now||kp||man||!CR[now]||!avail(now,PL.day);kb.textContent='Lock with '+first(now)}
  else{kb.hidden=!was||!CR[was]||!avail(was,PL.day);kb.textContent='Keep with '+first(was)}
@@ -220,7 +225,7 @@ function renderJob(){
  const lk=$('#jbLock');lk.hidden=now===was||man||!now;lk.textContent='Lock with '+first(now||'');
  b.hidden=false;
 }
-$('#jbSel').onchange=()=>{const v=$('#jbSel').value;if(v&&JB!=null)giveTo(JB,v)};
+$('#jbSel').onchange=()=>{const v=$('#jbSel').value;if(v&&JB!=null)moveOnly(JB,v)};
 $('#jbKeep').onclick=()=>{const j=J[JB];kept.add(j.wo);MAN.delete(j.wo);toast('Locked '+j.wo+' with '+first(PL.orig[JB])+'. Re-planning.');run(false);renderJob()};
 $('#jbLock').onclick=()=>{if(JB==null||!PL)return;const j=J[JB];lockRun([JB]);toast('Locked '+j.wo+' with '+first(PL.cur[JB])+'. Re-planning.');run(false);renderJob()};
 $('#jbUndo').onclick=()=>{const j=J[JB],rl=RLK.has(j.wo);MAN.delete(j.wo);kept.delete(j.wo);RLK.delete(j.wo);toast((rl?'Unlocked':'Undone')+'. Re-planning.');run(false);renderJob()};

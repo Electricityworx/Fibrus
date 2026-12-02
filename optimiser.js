@@ -48,7 +48,7 @@ function optimise(day){
  for(const e of ENG)base[e]=(CR[e]&&CR[e].start)||medoid(ids.concat(parked).filter(i=>(i in orig?orig[i]:J[i].eng)===e&&J[i].hasXY));
  const forced={};ids.forEach(i=>{const mf=manOf(i);if(mf){if(mf!==orig[i])forced[i]=mf;return}const f=forceTo(J[i]);if(f&&f!==orig[i]&&avail(f,day))forced[i]=f});
  const soloKeep=new Set();if(SOLO)for(const e of ENG){if(!soloOn(CR[e]))continue;ids.filter(i=>orig[i]===e&&isInt(J[i])).slice(0,SOLO.int).forEach(i=>soloKeep.add(i))}
- const locked=new Set(ids.filter(i=>{const j=J[i];return !j.hasXY||kept.has(j.wo)||!!manOf(i)||(i in forced)||(S.keepLeadIn&&isLead(j)&&j.eng&&avail(j.eng,day)&&!cant(CR[j.eng],j)&&(!(soloOn(CR[j.eng])&&isInt(j))||soloKeep.has(i)))}));
+ const locked=new Set(ids.filter(i=>{const j=J[i];return !j.hasXY||(kept.has(j.wo)&&(!j.eng||avail(j.eng,day)))||!!manOf(i)||(i in forced)||(S.keepLeadIn&&isLead(j)&&j.eng&&avail(j.eng,day)&&!cant(CR[j.eng],j)&&(!(soloOn(CR[j.eng])&&isInt(j))||soloKeep.has(i)))}));
  const maxM=Number(S.maxMetres)||0,dw=Number(S.directW)||1;
  const MD=+S.maxDrive||0,PPon=!!S.ppFirst&&ENG.some(x=>CR[x]&&!CR[x].removed&&CR[x].wot==='Add'&&avl(x));
  const penW=(e,arr)=>{
