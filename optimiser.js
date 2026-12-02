@@ -47,7 +47,8 @@ function optimise(day){
  const base=BASES[day]={};
  for(const e of ENG)base[e]=(CR[e]&&CR[e].start)||medoid(ids.concat(parked).filter(i=>(i in orig?orig[i]:J[i].eng)===e&&J[i].hasXY));
  const forced={};ids.forEach(i=>{const mf=manOf(i);if(mf){if(mf!==orig[i])forced[i]=mf;return}const f=forceTo(J[i]);if(f&&f!==orig[i]&&avail(f,day))forced[i]=f});
- const locked=new Set(ids.filter(i=>{const j=J[i];return !j.hasXY||kept.has(j.wo)||!!manOf(i)||(i in forced)||(S.keepLeadIn&&isLead(j)&&j.eng&&avail(j.eng,day)&&!cant(CR[j.eng],j))}));
+ const soloKeep=new Set();if(SOLO)for(const e of ENG){if(!soloOn(CR[e]))continue;ids.filter(i=>orig[i]===e&&isInt(J[i])).slice(0,SOLO.int).forEach(i=>soloKeep.add(i))}
+ const locked=new Set(ids.filter(i=>{const j=J[i];return !j.hasXY||kept.has(j.wo)||!!manOf(i)||(i in forced)||(S.keepLeadIn&&isLead(j)&&j.eng&&avail(j.eng,day)&&!cant(CR[j.eng],j)&&(!(soloOn(CR[j.eng])&&isInt(j))||soloKeep.has(i)))}));
  const maxM=Number(S.maxMetres)||0,dw=Number(S.directW)||1;
  const MD=+S.maxDrive||0,PPon=!!S.ppFirst&&ENG.some(x=>CR[x]&&!CR[x].removed&&CR[x].wot==='Add'&&avl(x));
  const penW=(e,arr)=>{
@@ -55,6 +56,7 @@ function optimise(day){
   for(const i of arr){const j=J[i];if(!av)pen+=10000;if(cant(c,j))pen+=5000;met+=j.len}
   const hasMax=c.max!==''&&c.max!=null,lim=hasMax?Number(c.max):Math.max(S.maxJobs,oc[e]||0);
   if(arr.length>lim)pen+=(arr.length-lim)*(hasMax?2000:400);
+  {const so=soloOver(c,arr);if(so)pen+=(so.of+so.oi)*2000}
   const mn=av?Math.min(S.minJobs,oc[e]||0,lim):0;
   if(arr.length<mn)pen+=(mn-arr.length)*400;
   const hasMin=c.min!==''&&c.min!=null,cmin=hasMin?Math.min(Number(c.min),lim):0;
@@ -230,6 +232,7 @@ function reason(m,p){
  if(m.grp.length>1)return null;
  const to=CR[m.to];
  if(c.max!==''&&c.max!=null&&(p.oc[f]||0)>Number(c.max))return{t:n+' is over their max',hard:true};
+ {const so=soloOver(c,p.origSets.get(f)||[]);if(so&&(so.of&&isFull(j)||so.oi&&isInt(j)))return{t:n+' is a 1-man crew ('+(isFull(j)?SOLO.full+' full installs':SOLO.int+' internal install'+(SOLO.int===1?'':'s'))+' a day)',hard:true}}
  const tc=CR[m.to];if(tc&&tc.min!==''&&tc.min!=null){if((p.oc[m.to]||0)<Number(tc.min))return{t:'Gets '+first(m.to)+' to their minimum',hard:false}}
  else if(Number(S.fillW)&&(p.oc[m.to]||0)<(Number(S.fillTo)||0))return{t:'Tops up '+first(m.to)+'\'s day',hard:false};
  return null;

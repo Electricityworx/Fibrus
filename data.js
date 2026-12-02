@@ -48,6 +48,11 @@ const wocOf=c=>{const w=c.wot||'Both',v=c.svc!==false;return Object.keys(WOC).fi
 function setWoc(c,k){const m=WOC[k];if(!m)return false;c.wot=m[0];c.svc=m[1];if(m[0]==='Add'||m[0]==='None'){const was=c.extra;c.extra=true;return !was}return false}
 const isLead=j=>!isSvc(j)&&jobType(j)==='Internal';
 const isInt=j=>!isSvc(j)&&!isAdd(j)&&jobType(j)==='Internal';
+const isFull=j=>!isSvc(j)&&!isAdd(j)&&jobType(j)==='Full';
+// 1-man crews: the most full and internal installs they get in a day (set per region; none means no limit)
+const SOLO=RG.solo!==undefined?RG.solo:(RG.id?null:{full:3,int:1});
+const soloOn=c=>!!(SOLO&&c&&c.solo);
+const soloOver=(c,arr)=>{if(!soloOn(c))return null;let f=0,n=0;for(const i of arr){const j=J[i];if(isFull(j))f++;else if(isInt(j))n++}const of=Math.max(0,f-SOLO.full),oi=Math.max(0,n-SOLO.int);return of||oi?{f,n,of,oi}:null};
 const kindOf=j=>isSvc(j)?'Service call':isAdd(j)?'Add-on':isInt(j)?'Internal install (P&P)':jobType(j)?jobType(j)+' install':'';
 function dayOf(v){if(typeof v==='number'&&v>0)return Math.floor(v);if(typeof v==='string'&&v){const d=Date.parse(v);if(!isNaN(d))return Math.floor(d/864e5)+25569}return -1}
 const dayLabel=k=>k<0?'No date':new Date((k-25569)*864e5).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'});

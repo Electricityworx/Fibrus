@@ -10,7 +10,7 @@ function openCrew(name){
  $('#dlgH').textContent=name?name:'Add a crew';
  $('#cName').value=draft.name;$('#cName').readOnly=!!name;$('#cName').closest('label').hidden=!!name;
  $('#cType').value=draft.type;$('#cFeed').value=draft.feed;$('#cZone').value=draft.zone;$('#cMax').value=draft.max;$('#cMin').value=draft.min??'';
- $('#cMewp').checked=!!draft.mewp;$('#cLv').checked=!!draft.lv;$('#cSonar').checked=!!draft.sonar;$('#cMaxDrop').value=draft.maxDrop||'';$('#cFin').value=draft.fin||'';$('#cNoDrive').checked=!!draft.noDrive;$('#cExtra').checked=!!draft.extra;$('#cEven').checked=!!draft.even;$('#cWot').value=wocOf(draft);$('#cInst').value=draft.inst==='None'?'Both':draft.inst||'Both';
+ $('#cMewp').checked=!!draft.mewp;$('#cLv').checked=!!draft.lv;$('#cSonar').checked=!!draft.sonar;$('#cSolo').checked=!!draft.solo;$('#cSoloL').hidden=!SOLO;if(SOLO)$('#cSoloT').textContent='1-man crew (at most '+SOLO.full+' full installs and '+SOLO.int+' internal install'+(SOLO.int===1?'':'s')+' a day)';$('#cMaxDrop').value=draft.maxDrop||'';$('#cFin').value=draft.fin||'';$('#cNoDrive').checked=!!draft.noDrive;$('#cExtra').checked=!!draft.extra;$('#cEven').checked=!!draft.even;$('#cWot').value=wocOf(draft);$('#cInst').value=draft.inst==='None'?'Both':draft.inst||'Both';
  $('#cColor').value=(draft.color||'#8A8F94').toLowerCase();$('#cColor').dataset.orig=$('#cColor').value;
  $('#cStart').value=draft.pc||(draft.start?(draft.start.label==='Map pin'?draft.start.lat+', '+draft.start.lon:draft.start.label||''):'');$('#cStart').dataset.orig=$('#cStart').value;
  const est=PL&&name&&(BASES[PL.day]||{})[name];
@@ -22,7 +22,7 @@ function openCrew(name){
 }
 function readDraft(){
  draft.type=$('#cType').value;draft.feed=$('#cFeed').value;draft.zone=$('#cZone').value;
- draft.max=$('#cMax').value===''?'':Math.max(0,+$('#cMax').value);draft.min=$('#cMin').value===''?'':Math.max(0,+$('#cMin').value);draft.mewp=$('#cMewp').checked;draft.lv=$('#cLv').checked;draft.sonar=$('#cSonar').checked;draft.maxDrop=$('#cMaxDrop').value===''?'':Math.max(0,+$('#cMaxDrop').value||0)||'';draft.fin=/^\d{1,2}:\d{2}$/.test($('#cFin').value)?$('#cFin').value:'';draft.noDrive=$('#cNoDrive').checked;draft.extra=$('#cExtra').checked;draft.even=$('#cEven').checked;{const m=WOC[$('#cWot').value]||WOC.All;draft.wot=m[0];draft.svc=m[1]}draft.inst=$('#cInst').value;if($('#cColor').value!==$('#cColor').dataset.orig)draft.color=$('#cColor').value.toUpperCase();
+ draft.max=$('#cMax').value===''?'':Math.max(0,+$('#cMax').value);draft.min=$('#cMin').value===''?'':Math.max(0,+$('#cMin').value);draft.mewp=$('#cMewp').checked;draft.lv=$('#cLv').checked;draft.sonar=$('#cSonar').checked;draft.solo=$('#cSolo').checked;draft.maxDrop=$('#cMaxDrop').value===''?'':Math.max(0,+$('#cMaxDrop').value||0)||'';draft.fin=/^\d{1,2}:\d{2}$/.test($('#cFin').value)?$('#cFin').value:'';draft.noDrive=$('#cNoDrive').checked;draft.extra=$('#cExtra').checked;draft.even=$('#cEven').checked;{const m=WOC[$('#cWot').value]||WOC.All;draft.wot=m[0];draft.svc=m[1]}draft.inst=$('#cInst').value;if($('#cColor').value!==$('#cColor').dataset.orig)draft.color=$('#cColor').value.toUpperCase();
 }
 async function commit(skipStart){
  readDraft();
