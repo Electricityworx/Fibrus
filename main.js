@@ -6,7 +6,7 @@ async function load(f){
   const book=await loadXlsx(await f.arrayBuffer());const {jobs,engCol,engHead}=parse(book);
   BOOK={...book,engCol};
   // The engineer's name from their user record can't be imported back into Dynamics: say so before they plan.
-  {const n=$('#dlNote');if(/\(user\)\s*$/i.test(engHead)){n.hidden=false;n.textContent='This export\'s engineer column ("'+engHead+'") comes from each engineer\'s user record, so Dynamics won\'t take changes to it on import. To download changes for Dynamics, add the Assigned Engineer column to the view and export again. Until then, use "Copy the list of moves".'}else if(/engineer column/.test(n.textContent))n.hidden=true}FILE=f.name;J=jobs;N=J.length;kept.clear();MAN.clear();JB=null;
+  {const n=$('#dlNote');if(/\(user\)\s*$/i.test(engHead)){n.hidden=false;n.textContent='This export\'s engineer column ("'+engHead+'") comes from each engineer\'s user record, so Dynamics won\'t take changes to it on import. To download changes for Dynamics, add the Assigned Engineer column to the view and export again. Until then, use "Copy the list of moves".'}else if(/engineer column/.test(n.textContent))n.hidden=true}FILE=f.name;J=jobs;N=J.length;restoreLocks();JB=null;
   DM=new Float64Array(N*N).fill(NaN);
   const names=[...new Set(J.map(j=>j.eng).filter(Boolean))];let added=0;
   for(const n of names)if(!CR[n]){CR[n]=newCrew(n);added++}saveCR();

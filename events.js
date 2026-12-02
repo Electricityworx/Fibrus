@@ -3,7 +3,7 @@
 $('#days').addEventListener('click',e=>{const b=e.target.closest('[data-day]');if(!b)return;DAY=+b.dataset.day;M.sel=null;M.hi=null;PL=plan(DAY);assignColours();fitDay();renderDays();renderSummary();renderMoves();renderCrews();renderLegend();drawMap()});
 $('#moves').addEventListener('click',e=>{
  if(e.target.closest('select'))return;
- const u=e.target.closest('[data-u]');if(u){const m=PL.moves[+u.dataset.u];m.grp.forEach(i=>MAN.delete(J[i].wo));toast('Undone. Re-planning.');M.hi=null;run(false);return}
+ const u=e.target.closest('[data-u]');if(u){const m=PL.moves[+u.dataset.u],rl=m.why&&m.why.rl;m.grp.forEach(i=>{MAN.delete(J[i].wo);RLK.delete(J[i].wo)});toast((rl?'Unlocked':'Undone')+'. Re-planning.');M.hi=null;run(false);return}
  const k=e.target.closest('[data-k]');
  if(k){const m=PL.moves[+k.dataset.k];m.grp.forEach(i=>kept.add(J[i].wo));toast('Kept '+m.grp.map(i=>J[i].wo).join(' and ')+' where '+(m.grp.length>1?'they were':'it was')+'. Re-planning.');M.hi=null;run(false);return}
  const c=e.target.closest('[data-x]');if(!c)return;const m=PL.moves[+c.dataset.x];
@@ -73,7 +73,7 @@ const bind=(id,k,num)=>{BOUND.push([id,k]);const el=$(id);if(el.type==='checkbox
  el.addEventListener('change',()=>{S[k]=el.type==='checkbox'?el.checked:(el.value===''?(['maxMetres','finish','maxDrive','anyZoneUnder'].includes(k)?'':DEF[k]):(num?Number(el.value):el.value));saveS();rerun()})};
 bind('#sMax','maxJobs',1);bind('#sFill','fillTo',1);bind('#sFillW','fillW',1);bind('#sIdle','idleOK');bind('#sMin','minJobs',1);bind('#sMove','moveKm',1);bind('#sRoad','road',1);bind('#sMetres','maxMetres',0);bind('#sLead','keepLeadIn');
 bind('#sDirect','directW',1);bind('#sAddMin','addMin',1);bind('#sSvcMin','svcMin',1);bind('#sUpTo','instUpTo',1);bind('#sInstMin','instMin',1);bind('#sInstMinS','instMinS',1);bind('#sStart','start',0);bind('#sFinish','finish',0);bind('#sMaxDrive','maxDrive',1);bind('#sAnyZ','anyZoneUnder',1);bind('#sPP','ppFirst');bind('#sStepMin','stepMin',1);bind('#sStepM','stepM',1);bind('#sSpeed','speed',1);
-$('#bReset').onclick=()=>{kept.clear();MAN.clear();toast('Cleared your changes. Re-planning.');run(false)};
+$('#bReset').onclick=()=>{kept.clear();MAN.clear();RLK.clear();toast('Cleared your changes and locks. Re-planning.');run(false)};
 
 function renderFInfo(){
  const f=$('#fInfo');if(!PL){f.hidden=true;return}
@@ -123,10 +123,20 @@ function renderCrewBox(){
  const out=old?[]:(PL.origSets.get(e)||[]).filter(i=>PL.cur[i]!==e);
  $('#cbOut').textContent=out.length?'Moved to other crews: '+out.map(i=>J[i].wo+' → '+(PL.cur[i]||'unassigned')).join(', ')+'.':'';
  const bk=(PL.origSets.get(e)||[]).filter(i=>J[i].hasXY),allK=bk.length&&bk.every(i=>kept.has(J[i].wo));
+ const rj=old?[]:arr.filter(i=>J[i].hasXY),allR=rj.length&&rj.every(i=>isLocked(J[i],e,PL.orig[i]||''));
+ const rb=$('#cbLockRun');rb.hidden=!rj.length||!c;rb.textContent=(allR?'Unlock ':'Lock ')+first(e)+'\'s '+(allR?'run':'new run');rb.dataset.all=allR?'1':'';
  const lb=$('#cbLock');lb.hidden=!bk.length||!c||!avail(e,PL.day);lb.textContent=(allK?'Unlock ':'Lock ')+first(e)+'\'s booked jobs';lb.dataset.all=allK?'1':'';
  b.hidden=false;
 }
 $('#cbX').onclick=()=>select(null);
+$('#cbLockRun').onclick=()=>{const e=M.sel;if(!e||!PL)return;const ids=(PL.sets.get(e)||[]).filter(i=>J[i].hasXY);
+ if($('#cbLockRun').dataset.all){unlockRun(ids);toast('Unlocked '+first(e)+'\'s run. Re-planning.')}
+ else{const n=lockRun(ids);toast('Locked '+n+' job'+(n===1?'':'s')+' with '+first(e)+'. Re-planning.')}
+ run(false)};
+$('#bLockAll').onclick=()=>{if(!PL)return;const ids=PL.ids.filter(i=>PL.cur[i]&&J[i].hasXY),dl=DAYS.length>1?' for '+dayLabel(PL.day):'';
+ if($('#bLockAll').dataset.all){unlockRun(ids);toast('Unlocked every run'+dl+'. Re-planning.')}
+ else{const n=lockRun(ids);toast('Locked '+n+' job'+(n===1?'':'s')+' with their crews'+dl+'. Re-planning.')}
+ run(false)};
 $('#cbLock').onclick=()=>{const e=M.sel;if(!e||!PL)return;const bk=(PL.origSets.get(e)||[]).filter(i=>J[i].hasXY);
  if($('#cbLock').dataset.all){bk.forEach(i=>kept.delete(J[i].wo));toast('Unlocked '+first(e)+'\'s jobs. Re-planning.')}
  else{bk.forEach(i=>{kept.add(J[i].wo);MAN.delete(J[i].wo)});toast('Locked '+bk.length+' job'+(bk.length===1?'':'s')+' with '+first(e)+'. Re-planning.')}
@@ -177,11 +187,11 @@ $('#jobT').addEventListener('click',e=>{
 });
 $('#jobT').addEventListener('change',e=>{
  const s=e.target.closest('[data-je]');
- if(s){const i=+s.dataset.je,j=J[i],v=s.value;if(!v)return;MAN.set(j.wo,v);kept.delete(j.wo);toast(j.wo+' given to '+v+' and locked. Re-planning.');run(false);return}
+ if(s){const i=+s.dataset.je,j=J[i],v=s.value;if(!v)return;MAN.set(j.wo,v);kept.delete(j.wo);RLK.delete(j.wo);toast(j.wo+' given to '+v+' and locked. Re-planning.');run(false);return}
  const l=e.target.closest('[data-jl]');
  if(l){const i=+l.dataset.jl,j=J[i],cur=PL.cur[i]||'',orig=PL.orig[i]||'';
-  if(l.checked){if(cur===orig)kept.add(j.wo);else MAN.set(j.wo,cur);toast('Locked '+j.wo+' with '+first(cur)+'. Re-planning.')}
-  else{MAN.delete(j.wo);kept.delete(j.wo);toast('Unlocked '+j.wo+'. Re-planning.')}
+  if(l.checked){if(cur===orig)kept.add(j.wo);else{MAN.set(j.wo,cur);RLK.add(j.wo)}toast('Locked '+j.wo+' with '+first(cur)+'. Re-planning.')}
+  else{MAN.delete(j.wo);kept.delete(j.wo);RLK.delete(j.wo);toast('Unlocked '+j.wo+'. Re-planning.')}
   run(false)}
 });
 $('#jtQ').addEventListener('input',()=>{JT.q=$('#jtQ').value.trim();renderJobsT()});
@@ -196,22 +206,24 @@ function giveOpts(i){
   return[e,d,(PL.sets.get(e)||[]).length,cant(CR[e],j)]}).sort((a,b)=>a[1]-b[1]||a[0].localeCompare(b[0]));
  return '<option value="">Give to…</option>'+L.map(([e,d,n,w])=>'<option value="'+esc(e)+'">'+esc(e)+' · '+n+' job'+(n===1?'':'s')+(d<1e8?' · '+R(d)+' km away':'')+(w?' · doesn\'t do '+esc(w):'')+'</option>').join('');
 }
-function giveTo(i,e){const j=J[i];MAN.set(j.wo,e);kept.delete(j.wo);JB=i;toast(j.wo+' given to '+e+'. Re-planning.');M.hi=[i];run(false);if(PL&&PL.ids.includes(i))select(PL.cur[i]||null,[i]);renderJob()}
+function giveTo(i,e){const j=J[i];MAN.set(j.wo,e);kept.delete(j.wo);RLK.delete(j.wo);JB=i;toast(j.wo+' given to '+e+'. Re-planning.');M.hi=[i];run(false);if(PL&&PL.ids.includes(i))select(PL.cur[i]||null,[i]);renderJob()}
 function renderJob(){
  const b=$('#jobBox');if(JB==null||!PL||!PL.ids.includes(JB)){b.hidden=true;return}
  const i=JB,j=J[i],now=PL.cur[i]||'',was=PL.orig[i]||'',man=MAN.get(j.wo)===now&&!!now,kp=kept.has(j.wo);
  $('#jbT').innerHTML='<b>'+esc(j.wo)+'</b> · '+esc(j.town)+', '+esc(j.street)+' <span class="sm mute">'+esc([j.feed,j.len?Math.round(j.len)+' m':'',kindOf(j)].filter(Boolean).join(' · '))+'</span>'+(j.note?'<div class="sm mute" style="font-style:italic">Desk note: '+esc(j.note)+'</div>':'');
- $('#jbW').innerHTML=now===was?'With <b>'+esc(now||'nobody')+'</b>'+(kp?' (locked)':man?' (locked, your choice)':' (no change suggested)'):esc(was||'Unassigned')+' → <b>'+esc(now||'Unassigned')+'</b>'+(man?' (your change)':' (suggested)');
+ $('#jbW').innerHTML=now===was?'With <b>'+esc(now||'nobody')+'</b>'+(kp?' (locked)':man?' (locked, your choice)':' (no change suggested)'):esc(was||'Unassigned')+' → <b>'+esc(now||'Unassigned')+'</b>'+(man?(RLK.has(j.wo)?' (locked)':' (your change)'):' (suggested)');
  $('#jbSel').innerHTML=giveOpts(i);
  const kb=$('#jbKeep');
  if(now===was){kb.hidden=!now||kp||man||!CR[now]||!avail(now,PL.day);kb.textContent='Lock with '+first(now)}
  else{kb.hidden=!was||!CR[was]||!avail(was,PL.day);kb.textContent='Keep with '+first(was)}
- $('#jbUndo').hidden=!man&&!kp;$('#jbUndo').textContent=kp||now===was?'Unlock':'Undo my change';
+ $('#jbUndo').hidden=!man&&!kp;$('#jbUndo').textContent=kp||now===was||RLK.has(j.wo)?'Unlock':'Undo my change';
+ const lk=$('#jbLock');lk.hidden=now===was||man||!now;lk.textContent='Lock with '+first(now||'');
  b.hidden=false;
 }
 $('#jbSel').onchange=()=>{const v=$('#jbSel').value;if(v&&JB!=null)giveTo(JB,v)};
 $('#jbKeep').onclick=()=>{const j=J[JB];kept.add(j.wo);MAN.delete(j.wo);toast('Locked '+j.wo+' with '+first(PL.orig[JB])+'. Re-planning.');run(false);renderJob()};
-$('#jbUndo').onclick=()=>{const j=J[JB];MAN.delete(j.wo);kept.delete(j.wo);toast('Undone. Re-planning.');run(false);renderJob()};
+$('#jbLock').onclick=()=>{if(JB==null||!PL)return;const j=J[JB];lockRun([JB]);toast('Locked '+j.wo+' with '+first(PL.cur[JB])+'. Re-planning.');run(false);renderJob()};
+$('#jbUndo').onclick=()=>{const j=J[JB],rl=RLK.has(j.wo);MAN.delete(j.wo);kept.delete(j.wo);RLK.delete(j.wo);toast((rl?'Unlocked':'Undone')+'. Re-planning.');run(false);renderJob()};
 $('#jbX').onclick=()=>{JB=null;renderJob()};
 $('#findF').addEventListener('submit',e=>{e.preventDefault();if(!PL)return;const q=$('#findJob').value.trim().toLowerCase();if(!q)return;
  const hit=PL.ids.find(i=>J[i].wo.toLowerCase()===q)??PL.ids.find(i=>J[i].wo.toLowerCase().includes(q))??PL.ids.find(i=>(J[i].street+' '+J[i].town).toLowerCase().includes(q));

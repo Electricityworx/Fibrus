@@ -2,7 +2,23 @@
 /* ---------- data ---------- */
 const COLS={wo:/^work order number$/i,when:/^booking time start/i,town:/^town/i,street:/^street(\s*\(|\s*3$|$)/i,num:/^(building number|street 2$)/i,pc:/^postal code/i,eng:/^(assigned engineer|full name \(assigned engineer\)(\s*\(user\))?)$/i,lat:/^latitude$/i,lon:/^longitude$/i,feed:/^feed type/i,len:/^length/i,status:/^address status/i,inst:/^install type/i,zone:/^zone/i,reg:/^regarding/i,note:/(comment|note)/i,jtype:/(work\s*order\s*type|order\s*type|job\s*type|incident\s*type|^type\b|category|service\s*call)/i};
 let BOOK=null,J=[],ENG=[],DAYS=[],DAY=null,N=0,DM=null,FILE='',HASJT=false,OPT_MS=0;
-const kept=new Set(),MAN=new Map();let JB=null;
+const kept=new Set(),MAN=new Map(),RLK=new Set();let JB=null;// RLK: jobs locked with the crew the tool chose (not a change you made)
+/* Locks stay in this browser between visits (work order numbers and crew names only) until the job's day has passed. */
+let LOCKS={};
+function restoreLocks(){kept.clear();MAN.clear();RLK.clear();LOCKS={};
+ const t=new Date().toISOString().slice(0,10),o=LS.get('jr.locks',{});
+ for(const [wo,v] of Object.entries(o&&typeof o==='object'?o:{})){if(!v||typeof v.d!=='string'||v.d<t)continue;LOCKS[wo]=v;if(v.e)MAN.set(wo,v.e);else kept.add(wo);if(v.r)RLK.add(wo)}}
+restoreLocks();
+function saveLocks(){
+ const t=new Date().toISOString().slice(0,10),dOf=new Map(J.map(j=>[j.wo,isoOf(j.day)])),o={},dd=wo=>dOf.get(wo)||(LOCKS[wo]&&LOCKS[wo].d)||'';
+ for(const [wo,v] of Object.entries(LOCKS))if(!dOf.has(wo)&&v.d>=t)o[wo]=v;// jobs that aren't in this export keep their lock until their day
+ for(const wo of kept){const d=dd(wo);if(d&&d>=t)o[wo]={d}}
+ for(const [wo,e] of MAN){const d=dd(wo);if(d&&d>=t)o[wo]=RLK.has(wo)?{d,e,r:1}:{d,e}}
+ for(const wo of Object.keys(o))if(dOf.has(wo)&&!kept.has(wo)&&!MAN.has(wo))delete o[wo];
+ LOCKS=o;LS.set('jr.locks',o)}
+// Lock jobs with the crew the plan gives them, so re-planning and later changes leave them where they are
+function lockRun(ids){let n=0;for(const i of ids){const j=J[i],cur=PL.cur[i];if(!cur||!j.hasXY)continue;if(cur===(PL.orig[i]||'')){kept.add(j.wo);MAN.delete(j.wo);RLK.delete(j.wo)}else{MAN.set(j.wo,cur);kept.delete(j.wo);RLK.add(j.wo)}n++}return n}
+function unlockRun(ids){for(const i of ids){const wo=J[i].wo;MAN.delete(wo);kept.delete(wo);RLK.delete(wo)}}
 const jobType=j=>/lead\s*in\s*complete/i.test(j.status)?'Internal':/no\s*lead\s*in/i.test(j.status)?'Full':/internal/i.test(j.inst)?'Internal':/full/i.test(j.inst)?'Full':'';
 const isSvc=j=>/^\s*SRV/i.test(j.wo)||/^\s*SRV/i.test(j.reg||'')||/service/i.test(j.jtype||'');
 const isAdd=j=>!isSvc(j)&&/add\W*on/i.test(j.jtype||'');

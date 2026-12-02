@@ -220,7 +220,7 @@ function optimise(day){
  return p;
 }
 function reason(m,p){
- if(m.grp.some(i=>MAN.get(J[i].wo)===p.cur[i]))return{t:'Your change',hard:true,man:true};
+ if(m.grp.some(i=>MAN.get(J[i].wo)===p.cur[i]))return m.grp.every(i=>RLK.has(J[i].wo))?{t:'Locked',hard:true,man:true,rl:true}:{t:'Your change',hard:true,man:true};
  const j=J[m.grp[0]],f=m.from;if(m.grp.length===1&&forceTo(j)===m.to)return{t:'Desk note says reassign to '+first(m.to),hard:true};
  if(!f)return{t:'Was unassigned',hard:true};
  const c=CR[f],n=first(f);if(!c)return null;

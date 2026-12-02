@@ -67,7 +67,8 @@
     <button class="btn pri" id="bX">Download file for Dynamics</button>
     <button class="btn" id="bCopy">Copy list of moves</button>
     <button class="btn" id="bCsv">Download moves (CSV)</button>
-    <button class="btn" id="bReset" hidden>Clear my changes</button>
+    <button class="btn" id="bLockAll" hidden>Lock every run</button>
+    <button class="btn" id="bReset" hidden>Clear my changes and locks</button>
    </div>
    <div class="conf" id="gate" hidden style="margin-top:12px"><span id="gateT"></span><div class="dlgacts"><button class="btn" id="gateR">Review desk notes</button><button class="btn danger" id="gateY">Download anyway</button><button class="btn" id="gateN">Cancel</button></div></div>
    <div class="nb" id="noteBan" hidden><span id="noteBanT"></span><button class="btn" id="bNotes">Review desk notes</button></div>
@@ -97,10 +98,10 @@
     </div>
     <div class="jobbox" id="jobBox" hidden>
      <div id="jbT"></div><div id="jbW"></div>
-     <div class="acts2"><select class="give" id="jbSel" aria-label="Give this job to another crew"></select><button class="keep btn" id="jbKeep">Keep</button><button class="btn" id="jbUndo">Undo my change</button><button class="btn" id="jbX">Close</button></div>
+     <div class="acts2"><select class="give" id="jbSel" aria-label="Give this job to another crew"></select><button class="keep btn" id="jbKeep">Keep</button><button class="btn" id="jbLock" hidden>Lock</button><button class="btn" id="jbUndo">Undo my change</button><button class="btn" id="jbX">Close</button></div>
     </div>
     <div class="crewbox" id="crewBox" hidden>
-     <div class="hd"><h3 id="cbH"></h3><span class="mvact"><button class="btn" id="cbLock">Lock his booked jobs</button><button class="btn" id="cbCopy">Copy list</button><button class="btn" id="cbX">Close</button></span></div>
+     <div class="hd"><h3 id="cbH"></h3><span class="mvact"><button class="btn" id="cbLockRun" hidden>Lock this run</button><button class="btn" id="cbLock">Lock his booked jobs</button><button class="btn" id="cbCopy">Copy list</button><button class="btn" id="cbX">Close</button></span></div>
      <p class="sm mute" id="cbS" style="margin:4px 0 0"></p>
      <div class="scroll" style="overflow-x:auto"><table class="cbt" id="cbT"></table></div>
      <p class="sm mute" id="cbOut" style="margin:8px 0 0"></p>
@@ -128,7 +129,7 @@
 <section class="band" id="jobsSec" hidden>
  <div class="wrap crewswrap">
   <div class="head">
-   <div><h2 id="jtH">All jobs</h2><p class="mute" style="margin:0">Change the engineer on any job to give it to them. Your choice is locked, and every run is re-planned around it. Untick "Locked" to let the tool decide again. Click a heading to sort.</p></div>
+   <div><h2 id="jtH">All jobs</h2><p class="mute" style="margin:0">Change the engineer on any job to give it to them. Your choice is locked, and every run is re-planned around it. Tick "Locked" to keep a job with the crew it's planned for, or untick it to let the tool decide again. Click a heading to sort.</p></div>
   </div>
   <div class="jtbar">
    <input type="search" id="jtQ" placeholder="Search WO, ORD, street or town" aria-label="Search jobs">
@@ -213,7 +214,7 @@
   <ol class="steps">
    <li><b>Export</b><br>In Dynamics, open the scheduled bookings view and use Export to Excel, as you do for My Maps.</li>
    <li><b>Load</b><br>Drop the file above. Anyone new on it is added to your crew list. Check who's off.</li>
-   <li><b>Review</b><br>Keep any job you don't want moved. Then download the file for Dynamics. It's the same file with only the Assigned Engineer column changed.</li>
+   <li><b>Review</b><br>Keep any job you don't want moved. Happy with a crew's new run? Lock it, or lock every run, so later changes leave it alone. Then download the file for Dynamics. It's the same file with only the Assigned Engineer column changed.</li>
    <li><b>Import</b><br>In Dynamics, use Import from Excel on the same view and pick that file. Try it with one job the first time to check the crew's schedule updates.</li>
   </ol>
   <p class="sm mute" style="margin-top:16px">Everything happens in this browser. The file isn't uploaded anywhere. If you switch on TomTom, only job locations (latitude and longitude) are sent to TomTom to measure road distances, never names or addresses.</p>

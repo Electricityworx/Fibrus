@@ -31,6 +31,7 @@ function renderSummary(){
  $('#sumLine3').textContent=(lng.length?'Last job finishes after '+(S.finish||'their finish time')+', because nobody else nearby can take the work: '+lng.join(', ')+'. ':'')+(p.EVEN&&p.EVEN.length?p.EVEN.map(g=>'Shared evenly: '+g.map(([e,n])=>e+' '+n).join(', ')+'. ').join(''):'')+(over.length?'Over their most jobs a day, because no other crew can take the work: '+over.join(', ')+'. ':'')+(!HASJT&&ENG.some(e=>CR[e]&&CR[e].wot==='Add'&&avail(e,p.day))?'This export has no Work Order Type column, so crews set to add-ons only can\'t be given work. ':'')+(uf.length?'No crew on today fits '+uf.join('; ')+'. Check the crew settings. ':'')+(rs.length?'Desk notes say '+rs.join(', ')+(rs.length>1?' need':' needs')+' rescheduling, so '+(rs.length>1?'they\'re':'it\'s')+' left out of today\'s runs and not changed in Dynamics. ':'')+(p.short.length?'Short of their minimum: '+p.short.map(([e,n,m,nb])=>e+' ('+n+' of '+m+(nb?', needs a home postcode':'')+')').join(', ')+'. ':'')+(p.light.length?'Still light, with no other jobs close enough to give them: '+p.light.map(([e,n])=>e+' ('+n+')').join(', ')+'. ':'')+(p.noBase&&p.noBase.length?'Need a home postcode before they can be given work: '+p.noBase.join(', ')+'. ':'')+(p.idle.length?'Not on this export, so not given work: '+p.idle.join(', ')+'.':'');
  $('#mvH').textContent=nm?nm+' suggested move'+(nm===1?'':'s'):'Suggested moves';
  $('#bReset').hidden=!kept.size&&!MAN.size;
+ {const ids=p.ids.filter(i=>p.cur[i]&&J[i].hasXY),all=ids.length&&ids.every(i=>isLocked(J[i],p.cur[i],p.orig[i]||'')),b=$('#bLockAll');b.hidden=!ids.length;b.dataset.all=all?'1':'';b.textContent=(all?'Unlock every run':'Lock every run')+(DAYS.length>1?' for '+dayLabel(p.day):'')}
  renderFailBox();
 }
 function renderMoves(){
@@ -41,7 +42,7 @@ function renderMoves(){
   const line=i=>{const j=J[i];return '<div class="row"><span><span class="wo">'+esc(j.wo)+'</span> · '+esc(j.town)+', '+esc(j.street)+'</span><span class="sm mute" style="white-space:nowrap">'+esc([j.feed,j.len?Math.round(j.len)+' m':'',isSvc(j)?'Service call':isAdd(j)?'Add-on':jobType(j)].filter(Boolean).join(' '))+'</span></div>'+(failed(j)?'<div><span class="tag fail" style="margin:2px 0 0">Failed before</span> <span class="sm mute">'+esc(failText(j))+'</span></div>':'')+(j.note?'<div class="sm mute" style="font-style:italic">Desk note'+(noteDone(j)?' (sorted)':'')+': '+esc(j.note.length>110?j.note.slice(0,107)+'…':j.note)+'</div>':'')+'<div class="who">'+esc(PL.orig[i]||'Unassigned')+' → <b>'+esc(PL.cur[i])+'</b></div>'};
   const lab=y?esc(y.t)+(km>=5?' · saves ≈ '+km+' km':''):km>=5?'saves ≈ '+km+' km':'balances the day';
   return '<div class="mv'+(sel?' sel':'')+'" data-x="'+x+'" tabindex="0">'+(sw?'<div class="row" style="margin-bottom:4px"><b>Swap</b><span class="km">'+lab+'</span></div>':'')+m.grp.map(line).join('')+
-   '<div class="row">'+(sw?'<span></span>':'<span class="km">'+lab+'</span>')+'<span class="mvact">'+(sw?'':'<select class="give" data-g="'+x+'" aria-label="Give '+esc(J[m.grp[0]].wo)+' to another crew">'+giveOpts(m.grp[0])+'</select>')+(y&&y.man?'<button class="keep" data-u="'+x+'">Undo</button>':y&&y.hard?'':'<button class="keep" data-k="'+x+'">'+(sw?'Keep both where they are':'Keep with '+esc(first(m.from)))+'</button>')+'</span></div></div>';
+   '<div class="row">'+(sw?'<span></span>':'<span class="km">'+lab+'</span>')+'<span class="mvact">'+(sw?'':'<select class="give" data-g="'+x+'" aria-label="Give '+esc(J[m.grp[0]].wo)+' to another crew">'+giveOpts(m.grp[0])+'</select>')+(y&&y.man?'<button class="keep" data-u="'+x+'">'+(y.rl?'Unlock':'Undo')+'</button>':y&&y.hard?'':'<button class="keep" data-k="'+x+'">'+(sw?'Keep both where they are':'Keep with '+esc(first(m.from)))+'</button>')+'</span></div></div>';
  }).join('');
 }
 const opt=(o,v)=>Object.entries(o).map(([k,t])=>'<option value="'+k+'"'+(k===v?' selected':'')+'>'+esc(t)+'</option>').join('');
@@ -97,6 +98,7 @@ function renderDays(){
 }
 function run(refit,now){
  if(!BOOK){renderCrews();renderZones();return}
+ saveLocks();
  if(S.planMode==='best'&&!now){$('#busy').hidden=false;clearTimeout(run.t);run.t=setTimeout(()=>requestAnimationFrame(()=>setTimeout(()=>{run(refit,true);$('#busy').hidden=true},0)),20);return}
  ENG=[...new Set([...Object.keys(CR),...J.map(j=>j.eng).filter(Boolean)])].sort((a,b)=>a.localeCompare(b));
  KIT.mewp=Object.values(CR).some(c=>c.mewp&&!c.removed);KIT.lv=Object.values(CR).some(c=>c.lv&&!c.removed);KIT.sonar=Object.values(CR).some(c=>c.sonar&&!c.removed);
