@@ -115,6 +115,12 @@ button{font:inherit;color:inherit}
 .cbt .in{font-size:12px;color:var(--red);font-weight:600}
 .jobbox .acts2{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .jobbox .give{max-width:100%;min-height:40px}
+.jbd{display:flex;flex-wrap:wrap;gap:6px 20px;margin:8px 0 0}
+.jbd div{display:flex;gap:6px;align-items:baseline}
+.jbd dt{color:var(--mute);font-size:13px}
+.jbd dd{margin:0;font-weight:600;font-size:15px}
+.jbn{margin-top:8px;font-size:14px;line-height:1.45;max-height:9em;overflow:auto;padding:8px 10px;border-radius:6px;background:var(--soft,rgba(127,127,127,.08))}
+.jbn b{display:block;font-size:13px;margin-bottom:2px}
 .find{display:flex;gap:8px;margin:0 0 12px}.find input{flex:1;min-width:0;min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font-size:15px}
 .empty{border:1px dashed var(--line);border-radius:10px;padding:18px;color:var(--mute)}
 .head{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end;justify-content:space-between;margin-bottom:10px}

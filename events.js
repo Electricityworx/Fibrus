@@ -215,7 +215,10 @@ function giveTo(i,e){const j=J[i];MAN.set(j.wo,e);kept.delete(j.wo);RLK.delete(j
 function renderJob(){
  const b=$('#jobBox');if(JB==null||!PL||!PL.ids.includes(JB)){b.hidden=true;return}
  const i=JB,j=J[i],now=PL.cur[i]||'',was=PL.orig[i]||'',man=MAN.get(j.wo)===now&&!!now,kp=kept.has(j.wo);
- $('#jbT').innerHTML='<b>'+esc(j.wo)+'</b> · '+esc(j.town)+', '+esc(j.street)+' <span class="sm mute">'+esc([j.feed,j.len?Math.round(j.len)+' m':'',kindOf(j)].filter(Boolean).join(' · '))+'</span>'+(j.note?'<div class="sm mute" style="font-style:italic">Desk note: '+esc(j.note)+'</div>':'');
+ const fact=(t,v)=>v?'<div><dt>'+t+'</dt><dd>'+esc(v)+'</dd></div>':'';
+ $('#jbT').innerHTML='<b>'+esc(j.wo)+'</b> · '+esc(j.town)+', '+esc(j.street)+
+  '<dl class="jbd">'+fact('Length',j.len?Math.round(j.len)+' m':'Not given')+fact('Zone',zoneTxt(j)||'Not given')+fact('Feed',j.feed)+fact('Type',kindOf(j))+'</dl>'+
+  '<div class="jbn"><b>Install notes'+(j.note&&noteDone(j)?' (sorted)':'')+'</b>'+(j.note?esc(j.note):'<span class="mute">None</span>')+'</div>';
  $('#jbW').innerHTML=now===was?'With <b>'+esc(now||'nobody')+'</b>'+(kp?' (locked)':man?' (locked, your choice)':' (no change suggested)'):esc(was||'Unassigned')+' → <b>'+esc(now||'Unassigned')+'</b>'+(man?(RLK.has(j.wo)?' (locked)':' (your change)'):' (suggested)');
  $('#jbSel').innerHTML=giveOpts(i,'Move to another engineer…');
  const kb=$('#jbKeep');
