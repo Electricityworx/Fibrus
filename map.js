@@ -96,7 +96,7 @@ function drawMap(){
   if(col){const op=sel&&PL.orig[i]!==sel&&PL.cur[i]!==sel?.25:1;
    s+=dot(x,y,mine?6.5:5.5,failed(j),'fill="'+colOf(a)+'" fill-opacity="'+op+'" stroke="var(--halo)" stroke-opacity="'+op+'" stroke-width="1.2"',isSvc(j))}
   else s+=dot(x,y,mine?6:4.5,failed(j),'fill="'+(mine?'var(--red)':'var(--ink)')+'" stroke="var(--bg)" stroke-width="1.5"',isSvc(j))}
- ov.innerHTML=s;renderFInfo();
+ ov.innerHTML=s;renderFInfo();placeJob();
 }
 const dot=(x,y,r,tri,at,dia)=>!tri&&dia?'<path d="M'+x.toFixed(1)+' '+(y-r*1.4).toFixed(1)+'L'+(x+r*1.4).toFixed(1)+' '+y.toFixed(1)+'L'+x.toFixed(1)+' '+(y+r*1.4).toFixed(1)+'L'+(x-r*1.4).toFixed(1)+' '+y.toFixed(1)+'Z" '+at+' stroke-linejoin="round"/>':tri?'<path d="M'+x.toFixed(1)+' '+(y-r*1.45).toFixed(1)+'L'+(x+r*1.3).toFixed(1)+' '+(y+r*.9).toFixed(1)+'L'+(x-r*1.3).toFixed(1)+' '+(y+r*.9).toFixed(1)+'Z" '+at+' stroke-linejoin="round"/>':'<circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="'+r+'" '+at+'/>';
 function nearest(px,py,r){let b=null,bd=r*r;const asg=asgNow();for(const i of PL.ids){const j=J[i];if(!jobVis(i,asg))continue;const[x,y]=scr(j.lat,j.lon),d=(x-px)**2+(y-py)**2;if(d<bd){bd=d;b=i}}return b}
@@ -112,23 +112,24 @@ function showTip(i,px,py){
  const P=new Map();let drag=null,pinch=null;
  const pos=e=>{const r=mapEl.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
  const dist=()=>{const v=[...P.values()];return Math.hypot(v[0][0]-v[1][0],v[0][1]-v[1][1])};
- mapEl.addEventListener('pointerdown',e=>{if(e.target.closest('button,a'))return;mapEl.setPointerCapture(e.pointerId);P.set(e.pointerId,[e.clientX,e.clientY]);
+ mapEl.addEventListener('pointerdown',e=>{if(e.target.closest('button,a,#jobBox'))return;mapEl.setPointerCapture(e.pointerId);P.set(e.pointerId,[e.clientX,e.clientY]);
   if(P.size===1)drag={x:e.clientX,y:e.clientY,cx:M.cx,cy:M.cy,moved:false};else if(P.size===2){pinch={d:dist()};drag=null}});
  mapEl.addEventListener('pointermove',e=>{
   if(P.has(e.pointerId))P.set(e.pointerId,[e.clientX,e.clientY]);
   if(pinch&&P.size===2){const r=dist()/pinch.d;if(r>1.5||r<.67){const v=[...P.values()],b=mapEl.getBoundingClientRect();zoomAt((v[0][0]+v[1][0])/2-b.left,(v[0][1]+v[1][1])/2-b.top,r>1?1:-1);pinch.d=dist()}return}
   if(drag){const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>4){drag.moved=true;mapEl.classList.add('drag');tip.hidden=true}
    if(drag.moved){M.cx=drag.cx-dx;M.cy=drag.cy-dy;drawMap()}return}
+  if(e.target.closest('#jobBox')){tip.hidden=true;return}
   if(e.pointerType==='mouse'&&PL&&!M.pick){const[px,py]=pos(e);showTip(nearest(px,py,10),px,py)}});
  const up=e=>{
   const d=drag;P.delete(e.pointerId);if(P.size<2)pinch=null;mapEl.classList.remove('drag');
   if(d&&!d.moved&&e.type==='pointerup'&&PL){const[px,py]=pos(e);
    if(M.pick){const[lat,lon]=unproj(M.cx-M.w/2+px,M.cy-M.h/2+py,M.z);const who=M.pick;endPick();setStart(who,{lat:+lat.toFixed(5),lon:+lon.toFixed(5),label:'Map pin'});return}
-   const i=nearest(px,py,16);showTip(i,px,py);if(i!=null){JB=i;select(PL.cur[i]||null,[i]);renderJob()}}
+   const i=nearest(px,py,16);if(i!=null){tip.hidden=true;JB=i;select(PL.cur[i]||null,[i]);renderJob()}else{showTip(i,px,py);if(JB!=null){JB=null;renderJob()}}}
   drag=null};
  mapEl.addEventListener('pointerup',up);mapEl.addEventListener('pointercancel',up);
  mapEl.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')tip.hidden=true});
- let wt=0;mapEl.addEventListener('wheel',e=>{e.preventDefault();const now=Date.now();if(now-wt<180)return;wt=now;const[px,py]=pos(e);zoomAt(px,py,e.deltaY<0?1:-1)},{passive:false});
+ let wt=0;mapEl.addEventListener('wheel',e=>{if(e.target.closest('#jobBox'))return;e.preventDefault();const now=Date.now();if(now-wt<180)return;wt=now;const[px,py]=pos(e);zoomAt(px,py,e.deltaY<0?1:-1)},{passive:false});
  $('#zIn').onclick=()=>zoomAt(M.w/2,M.h/2,1);$('#zOut').onclick=()=>zoomAt(M.w/2,M.h/2,-1);
  $('#zFit').onclick=()=>{fitDay(true);drawMap()};
  $('#pickX').onclick=()=>endPick();

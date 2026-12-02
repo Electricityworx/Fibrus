@@ -228,6 +228,18 @@ function swapOpts(a){
  return '<option value="">Swap '+esc(first(a))+'\'s whole day with…</option>'+L.map(([e,n,w])=>'<option value="'+esc(e)+'">'+esc(e)+' · '+n+' job'+(n===1?'':'s')+(w?' · '+w+' job'+(w===1?'':'s')+' one of them doesn\'t do':'')+'</option>').join('');
 }
 function giveTo(i,e){const j=J[i];MAN.set(j.wo,e);kept.delete(j.wo);RLK.delete(j.wo);JB=i;toast(j.wo+' given to '+e+'. Re-planning.');M.hi=[i];run(false);if(PL&&PL.ids.includes(i))select(PL.cur[i]||null,[i]);renderJob()}
+// Put the job box beside its job on the map (right of it, or left when there's no room); on narrow maps, above or below it
+function placeJob(){const b=$('#jobBox');if(b.hidden||JB==null)return;const j=J[JB];
+ if(!j||!j.hasXY){b.style.left='8px';b.style.top='8px';b.style.visibility='';return}
+ const[x,y]=scr(j.lat,j.lon),W=M.w,H=M.h,bw=b.offsetWidth,bh=b.offsetHeight;
+ if(x<0||y<0||x>W||y>H){b.style.visibility='hidden';return}b.style.visibility='';
+ if(W<560){b.style.left='8px';b.style.top=Math.max(8,y<H/2?Math.min(H-bh-8,y+18):Math.max(8,y-18-bh))+'px';return}
+ let L=x+18,T=Math.max(8,Math.min(H-bh-8,y-30));
+ if(L+bw>W-8){L=x-18-bw;
+  if(L<8){L=Math.max(8,Math.min(W-bw-8,x-bw/2));// no room either side: above or below it instead
+   if(y+18+bh<=H-8)T=y+18;else if(y-18-bh>=8)T=y-18-bh;
+   else L=x<W/2?Math.min(W-bw-8,x+18):Math.max(8,x-18-bw)}}
+ b.style.left=L+'px';b.style.top=T+'px'}
 function renderJob(){
  const b=$('#jobBox');if(JB==null||!PL||!PL.ids.includes(JB)){b.hidden=true;return}
  const i=JB,j=J[i],now=PL.cur[i]||'',was=PL.orig[i]||'',man=MAN.get(j.wo)===now&&!!now,kp=kept.has(j.wo);
@@ -242,13 +254,16 @@ function renderJob(){
  else{kb.hidden=!was||!CR[was]||!avail(was,PL.day);kb.textContent='Keep with '+first(was)}
  $('#jbUndo').hidden=!man&&!kp;$('#jbUndo').textContent=kp||now===was||RLK.has(j.wo)?'Unlock':'Undo my change';
  const lk=$('#jbLock');lk.hidden=now===was||man||!now;lk.textContent='Lock with '+first(now||'');
- b.hidden=false;
+ const show=b.hidden;b.hidden=false;
+ if(j.hasXY){const[x,y]=scr(j.lat,j.lon);if(x<0||y<0||x>M.w||y>M.h){const[px,py]=proj(j.lat,j.lon,M.z);M.cx=px;M.cy=py;drawMap()}}
+ placeJob();if(show)$('#tip').hidden=true;
 }
 $('#jbSel').onchange=()=>{const v=$('#jbSel').value;if(v&&JB!=null)moveOnly(JB,v)};
 $('#jbKeep').onclick=()=>{const j=J[JB];kept.add(j.wo);MAN.delete(j.wo);toast('Locked '+j.wo+' with '+first(PL.orig[JB])+'. Re-planning.');run(false);renderJob()};
 $('#jbLock').onclick=()=>{if(JB==null||!PL)return;const j=J[JB];lockRun([JB]);toast('Locked '+j.wo+' with '+first(PL.cur[JB])+'. Re-planning.');run(false);renderJob()};
 $('#jbUndo').onclick=()=>{const j=J[JB],rl=RLK.has(j.wo);MAN.delete(j.wo);kept.delete(j.wo);RLK.delete(j.wo);toast((rl?'Unlocked':'Undone')+'. Re-planning.');run(false);renderJob()};
 $('#jbX').onclick=()=>{JB=null;renderJob()};
+$('#jobBox').addEventListener('keydown',e=>{if(e.key==='Escape'){JB=null;renderJob()}});
 $('#findF').addEventListener('submit',e=>{e.preventDefault();if(!PL)return;const q=$('#findJob').value.trim().toLowerCase();if(!q)return;
  const hit=PL.ids.find(i=>J[i].wo.toLowerCase()===q)??PL.ids.find(i=>J[i].wo.toLowerCase().includes(q))??PL.ids.find(i=>(J[i].street+' '+J[i].town).toLowerCase().includes(q));
  if(hit==null){toast('No job on '+dayLabel(PL.day)+' matches "'+$('#findJob').value.trim()+'".');return}

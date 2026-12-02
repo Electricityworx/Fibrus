@@ -116,6 +116,14 @@ button{font:inherit;color:inherit}
 .cbt .in{font-size:12px;color:var(--red);font-weight:600}
 .jobbox .acts2{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .jobbox .give{max-width:100%;min-height:40px}
+/* on the map, the job box sits beside the job */
+.map .jobbox{position:absolute;z-index:4;margin:0;width:min(340px,calc(100% - 16px));max-height:calc(100% - 16px);overflow:auto;padding:10px 12px;gap:6px;font-size:14px;box-shadow:0 8px 24px #0003;cursor:auto;user-select:text;-webkit-user-select:text;touch-action:auto}
+.map .jobbox .jbd{margin-top:4px;gap:2px 14px}
+.map .jobbox .jbd dd{font-size:14px}
+.map .jobbox .jbn{margin-top:6px;padding:6px 8px;max-height:5.6em;font-size:13px}
+.map .jobbox .acts2{gap:6px}
+.map .jobbox .acts2 .btn{min-height:36px;padding:4px 10px;font-size:14px}
+.map .jobbox .give{min-height:38px;width:100%}
 .jbd{display:flex;flex-wrap:wrap;gap:6px 20px;margin:8px 0 0}
 .jbd div{display:flex;gap:6px;align-items:baseline}
 .jbd dt{color:var(--mute);font-size:13px}
