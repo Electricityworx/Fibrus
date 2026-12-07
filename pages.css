@@ -244,6 +244,11 @@ button.ph-stat:disabled:hover span{text-decoration:none;color:rgba(255,255,255,.
 .part{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px;align-items:start}
 .part + .part{margin-top:8px}
 .part > .wk{margin:6px 0 0}
+.part .dnt{display:inline-flex;align-items:center;gap:6px;margin-top:4px;font-size:13px;color:var(--mute);cursor:pointer}
+.part .dnt input{width:18px;height:18px;margin:0}
+.part.done .dnw{display:inline-block;margin-top:6px;font-size:14px;font-weight:600;color:light-dark(#2B8A3E,#8ce99a)}
+.part.done .dnt{margin-left:10px}
+.wk.done{text-decoration:line-through;opacity:.6}
 input.hrs{width:5em;min-height:34px;text-align:right}
 
 /* ---------- dialogs ---------- */

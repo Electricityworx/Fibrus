@@ -50,6 +50,16 @@
   const savePM = () => { LS.set('ew.permit', PM); teamPush('permit'); };
   if (window.APP) { APP.permit = () => PM; APP.setPermit = o => { PM = pmClean(o); LS.set('ew.permit', PM); if (BW.rows.length) render(true); }; }
   const pmCell = r => '<select class="pmsel' + (PM[r.ist] ? '' : ' unset') + '" data-pm="' + esc(r.ist) + '" aria-label="Permit or public for ' + esc(r.ist) + '"><option value="">Choose</option>' + PMS.map(v => '<option' + (PM[r.ist] === v ? ' selected' : '') + '>' + v + '</option>').join('') + '</select>';
+  /* ---------- Poling or civils done on a task that's still open in Dynamics (waiting on the other part).
+     Shared with the team: task numbers, which part and the day it was marked, nothing else. */
+  const PARTS = ['Poling', 'Civils'];
+  const dnClean = o => { const out = {}; for (const [k, v] of Object.entries(o && typeof o === 'object' && !Array.isArray(o) ? o : {})) { if (!/^[\w-]{1,40}$/.test(k) || !v || typeof v !== 'object') continue; const x = {}; for (const t of PARTS) if (typeof v[t] === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v[t])) x[t] = v[t]; if (Object.keys(x).length) out[k] = x; } return out; };
+  let DN = dnClean(LS.get('ew.bwdone', {}));
+  const isDone = (r, t) => !!(DN[r.ist] && DN[r.ist][t]);
+  const toDo = r => r.teams.filter(t => !isDone(r, t));
+  const partDone = r => r.teams.some(t => isDone(r, t)) && toDo(r).length > 0;
+  const saveDN = () => { LS.set('ew.bwdone', DN); teamPush('bwdone'); };
+  if (window.APP) { APP.bwdone = () => DN; APP.setBwdone = o => { DN = dnClean(o); LS.set('ew.bwdone', DN); if (BW.rows.length) render(); }; }
   const TEAMWORD = { Poling: 'Poles', Civils: 'Civils' };
   const byIst = k => BW.rows.find(r => r.ist === k.split('|')[0]);
   const partItems = (r, team) => r.items.filter(i => i.team === team);
@@ -58,7 +68,7 @@
     pre: 'bw', roles: ['Poling', 'Civils'], manual: true, ignoreNote: 'Dates already planned in Dynamics are being ignored.', noun: 'job', nouns: 'jobs', Nouns: 'Build work', personWord: 'team', peopleWord: 'teams', dueWord: 'required date', dueWordShort: 'Needed',
     peopleOpts: { perLabel: 'Jobs a day', none: 'No build teams yet. Add your poling and civils teams with where they start from.', addLabel: 'Add team' },
     has: () => BW.rows.length > 0,
-    jobs: ({ from, keep }) => BW.rows.flatMap(r => r.teams.map(team => {
+    jobs: ({ from, keep }) => BW.rows.flatMap(r => toDo(r).map(team => {
       const its = partItems(r, team), mins = Math.max(30, Math.round(its.reduce((m, i) => m + (i.qty || 1) * hrsOf(i) * 60, 0)));
       return { k: r.ist + '|' + team, r, team, its, ll: hasLL(r) ? [r.lat, r.lon] : null, mins, due: r.req ? SH.iso(r.req) : null, role: team, hold: ttHold(r), win: ttWin(r), fix: keep && r.plan && SH.iso(r.plan) >= from && (!r.req || r.plan <= r.req) && (!ttWin(r) || (SH.iso(r.plan) >= ttWin(r).from && SH.iso(r.plan) <= ttWin(r).to)) ? SH.iso(r.plan) : null }; // a date after the required date gets re-planned
     })),
@@ -79,7 +89,7 @@
     dynDates: P => {
       const m = new Map();
       for (const r of BW.rows) {
-        const ds = r.teams.map(t => { const l = P.at.get(r.ist + '|' + t); return l ? l[l.length - 1].iso : null; });
+        const ds = toDo(r).map(t => { const l = P.at.get(r.ist + '|' + t); return l ? l[l.length - 1].iso : null; }); // parts already done don't count
         if (ds.length && ds.every(Boolean)) m.set(r.ist, ds.sort().pop());
       }
       return m;
@@ -224,7 +234,9 @@
     } finally { PDFMAP.stop(); btn.disabled = false; }
   }
   $('#bwPolePdf').addEventListener('click', () => polePdf().catch(e => toast('Couldn\'t make the PDF (' + (e && e.message || 'error') + ').')));
-  const planCell = r => r.teams.map(t => '<div class="part"><span class="wk" data-team="' + t + '">' + TEAMWORD[t] + '</span>' + ctl.cell(r.ist + '|' + t) + '</div>').join('');
+  const planCell = r => r.teams.map(t => { const k = r.ist + '|' + t, d = isDone(r, t);
+    return '<div class="part' + (d ? ' done' : '') + '"><span class="wk" data-team="' + t + '">' + TEAMWORD[t] + '</span><div>' + (d ? '<span class="dnw">Done ' + esc(SH.fmt(SH.fromIso(DN[r.ist][t]))) + '</span>' : ctl.cell(k)) +
+      '<label class="dnt"><input type="checkbox" data-dn="' + esc(k) + '"' + (d ? ' checked' : '') + ' aria-label="' + esc(TEAMWORD[t]) + ' done on ' + esc(r.ist) + '"> ' + esc(TEAMWORD[t]) + ' done</label></div></div>'; }).join('');
 
   const teamOf = w => /pole/i.test(w) ? 'Poling' : 'Civils';
   function parse(x) {
@@ -253,13 +265,14 @@
   const leftTxt = r => r.left == null ? '' : r.left < 0 ? Math.abs(r.left) + ' working day' + (r.left === -1 ? '' : 's') + ' late' : r.left === 0 ? 'today' : r.left + ' working day' + (r.left === 1 ? '' : 's') + ' left';
   const planTxt = r => r.planState === 'noplan' ? '<span class="warn">Not planned</span>' : (r.planState === 'late' ? '<span class="warn">' + esc(SH.fmt(r.plan)) + ', after the required date</span>' : esc(SH.fmt(r.plan)) + (r.planState === 'passed' ? ' <span class="mute">(date passed)</span>' : ''));
   const addr = r => esc([r.num, r.street].filter(Boolean).join(' ')) + ', ' + esc(r.town) + ' <span class="mute">' + esc(r.pc) + '</span>';
-  const workTxt = r => r.items.map(i => '<span class="wk" data-team="' + i.team + '">' + esc(i.code ? i.code + ' ' : '') + esc(i.what) + (i.qty && i.qty !== 1 ? ' ×' + esc(i.qty) : '') + '</span>').join('');
+  const workTxt = r => r.items.map(i => '<span class="wk' + (isDone(r, i.team) ? ' done' : '') + '" data-team="' + i.team + '"' + (isDone(r, i.team) ? ' title="Done"' : '') + '>' + esc(i.code ? i.code + ' ' : '') + esc(i.what) + (i.qty && i.qty !== 1 ? ' ×' + esc(i.qty) : '') + '</span>').join('');
 
   function filtered() {
     const q = $('#bwQ').value.trim().toLowerCase(), show = $('#bwShow').value, team = $('#bwTeam').value;
     return BW.rows.filter(r => {
       if (q && !(r.ist + ' ' + r.cust + ' ' + r.street + ' ' + r.town + ' ' + r.pc + ' ' + r.items.map(i => i.code + ' ' + i.what).join(' ')).toLowerCase().includes(q)) return false;
-      if (team && !r.teams.includes(team)) return false;
+      if (team && !toDo(r).includes(team)) return false;
+      if (show === 'pdone') return partDone(r);
       if (show === 'over') return r.state === 'over';
       if (show === 'soon') return r.state === 'today' || r.state === 'soon';
       if (show === 'noplan') return r.planState === 'noplan';
@@ -279,13 +292,13 @@
     compute();
     if (!noPlan) ctl.run();
     const all = BW.rows, over = all.filter(r => r.state === 'over').length, np = all.filter(r => r.planState === 'noplan').length, late = all.filter(r => r.planState === 'late').length;
-    const poles = all.reduce((s, r) => s + r.items.filter(i => /pole/i.test(i.what)).reduce((a, i) => a + (i.qty || 0), 0), 0);
-    $('#bwLede').textContent = all.length + ' task' + (all.length === 1 ? '' : 's') + ' waiting on build work: ' + all.filter(r => r.teams.includes('Poling')).length + ' with poling and ' + all.filter(r => r.teams.includes('Civils')).length + ' with civils.';
-    $('#bwStats').innerHTML = [['over', over, 'past the required date'], ['noplan', np, 'not planned'], ['late', late, 'planned too late'], ...(TTRO_ON ? [['ttro', all.filter(r => ttHold(r)).length, 'waiting on a TTRO']] : []), ['', poles, 'poles to erect']]
+    const poles = all.reduce((s, r) => s + r.items.filter(i => /pole/i.test(i.what) && !isDone(r, i.team)).reduce((a, i) => a + (i.qty || 0), 0), 0), pd = all.filter(partDone).length;
+    $('#bwLede').textContent = all.length + ' task' + (all.length === 1 ? '' : 's') + ' waiting on build work: ' + all.filter(r => toDo(r).includes('Poling')).length + ' with poling to do and ' + all.filter(r => toDo(r).includes('Civils')).length + ' with civils to do.' + (pd ? ' ' + pd + ' part done, waiting on the rest.' : '');
+    $('#bwStats').innerHTML = [['over', over, 'past the required date'], ['noplan', np, 'not planned'], ['late', late, 'planned too late'], ...(TTRO_ON ? [['ttro', all.filter(r => ttHold(r)).length, 'waiting on a TTRO']] : []), ['pdone', pd, 'part done, waiting on the rest'], ['', poles, 'poles to erect']]
       .map(([k, v, l]) => '<button type="button" class="ph-stat' + (v && k ? ' hot' : '') + '"' + (k ? ' data-show="' + k + '"' : ' disabled') + '><b>' + v + '</b><span>' + l + '</span></button>').join('');
     // work summary
     const sum = new Map();
-    for (const r of all) for (const i of r.items) { const k = (i.code || '') + '|' + i.what; const s = sum.get(k) || { code: i.code, what: i.what, team: i.team, tasks: 0, qty: 0, first: null, over: 0 }; s.tasks++; s.qty += i.qty || 0; if (r.req && (!s.first || r.req < s.first)) s.first = r.req; if (r.state === 'over') s.over++; sum.set(k, s); }
+    for (const r of all) for (const i of r.items) { if (isDone(r, i.team)) continue; const k = (i.code || '') + '|' + i.what; const s = sum.get(k) || { code: i.code, what: i.what, team: i.team, tasks: 0, qty: 0, first: null, over: 0 }; s.tasks++; s.qty += i.qty || 0; if (r.req && (!s.first || r.req < s.first)) s.first = r.req; if (r.state === 'over') s.over++; sum.set(k, s); }
     BW.sumSt.redraw = render;
     sortTable($('#bwSum'), [
       { k: 'what', t: 'Work', v: s => s.code + s.what, h: s => '<b>' + esc(s.code) + '</b> ' + esc(s.what) },
@@ -305,7 +318,7 @@
       { k: 'plan', t: 'Planned in Dynamics', v: r => r.plan ? +r.plan : 9e15, h: planTxt },
       { k: 'pm', t: 'Permit/Public', c: 'pmcell', v: r => PM[r.ist] || 'zz', h: pmCell },
       ...(TTRO_ON ? [{ k: 'ttro', t: 'TTRO', c: 'ttcell', v: r => ({ '': 9 }[ttWord(r)] ?? ['TTRO not submitted', 'TTRO rejected twice', 'TTRO rejected', 'TTRO resubmitted', 'TTRO pending', 'TTRO accepted'].indexOf(ttWord(r))), h: ttCell }] : []),
-      { k: 'mine', t: 'Plan', c: 'plcell', v: r => { const w = ctl.where(r.ist + '|' + r.teams[0]); return w ? w.iso : 'z'; }, h: planCell }
+      { k: 'mine', t: 'Plan', c: 'plcell', v: r => { const t = toDo(r)[0], w = t && ctl.where(r.ist + '|' + t); return w ? w.iso : t ? 'z' : 'zz'; }, h: planCell }
     ], rows.map(r => Object.assign(r, { cls: 'st-' + r.state })), BW.st);
     BW.st.onRow = i => ctl.focus(BW.view[i] ? BW.view[i].ist + '|' + BW.view[i].teams[0] : '');
     ctl.draw();
@@ -332,15 +345,24 @@
   $('#bwStats').addEventListener('click', e => { const b = e.target.closest('[data-show]'); if (!b) return; $('#bwShow').value = b.dataset.show; render(); $('#bwT').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   $('#bwCopy').addEventListener('click', () => {
     const rows = BW.view || [];
-    const t = [['Required by', 'Status', 'Planned', 'Task', 'Work', 'Customer', 'Address', 'Post code', 'Permit/Public', ...(TTRO_ON ? ['TTRO'] : [])].join('\t'),
-      ...rows.map(r => [SH.fmt(r.req), STATE[r.state] + (leftTxt(r) ? ' (' + leftTxt(r) + ')' : ''), r.plan ? SH.fmt(r.plan) : 'Not planned', r.ist, r.items.map(i => (i.code ? i.code + ' ' : '') + i.what + (i.qty !== 1 ? ' x' + i.qty : '')).join('; '), r.cust, [r.num, r.street, r.town].filter(Boolean).join(' '), r.pc, PM[r.ist] || '', ...(TTRO_ON ? [(ttWord(r) || 'Not needed') + (ttWin(r) ? ', ' + ttDates(ttWin(r)) : '')] : [])].join('\t'))].join('\n');
+    const t = [['Required by', 'Status', 'Planned', 'Task', 'Work', 'Customer', 'Address', 'Post code', 'Permit/Public', 'Done', ...(TTRO_ON ? ['TTRO'] : [])].join('\t'),
+      ...rows.map(r => [SH.fmt(r.req), STATE[r.state] + (leftTxt(r) ? ' (' + leftTxt(r) + ')' : ''), r.plan ? SH.fmt(r.plan) : 'Not planned', r.ist, r.items.map(i => (i.code ? i.code + ' ' : '') + i.what + (i.qty !== 1 ? ' x' + i.qty : '')).join('; '), r.cust, [r.num, r.street, r.town].filter(Boolean).join(' '), r.pc, PM[r.ist] || '', r.teams.filter(t => isDone(r, t)).map(t => TEAMWORD[t] + ' ' + SH.fmt(SH.fromIso(DN[r.ist][t]))).join(', '), ...(TTRO_ON ? [(ttWord(r) || 'Not needed') + (ttWin(r) ? ', ' + ttDates(ttWin(r)) : '')] : [])].join('\t'))].join('\n');
     copyText(t, 'Copied ' + rows.length + ' build work tasks');
   });
   // TTRO choices in the table
   if (TTRO_ON) { const o = document.createElement('option'); o.value = 'ttro'; o.textContent = 'Waiting on a TTRO'; $('#bwShow').append(o); }
   // Permit/Public choices
-  [['permit', 'Permit'], ['public', 'Public'], ['pmnone', 'Permit/Public not chosen']].forEach(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; $('#bwShow').append(o); });
+  [['pdone', 'Part done, waiting on the rest'], ['permit', 'Permit'], ['public', 'Public'], ['pmnone', 'Permit/Public not chosen']].forEach(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; $('#bwShow').append(o); });
   $('#bwT').addEventListener('change', e => {
+    const dn = e.target.closest('[data-dn]');
+    if (dn) {
+      const [ist, t] = dn.dataset.dn.split('|'), r = BW.rows.find(x => x.ist === ist); if (!r) return;
+      if (dn.checked) { DN[ist] = Object.assign({}, DN[ist], { [t]: SH.iso(SH.today()) }); } else if (DN[ist]) { delete DN[ist][t]; if (!Object.keys(DN[ist]).length) delete DN[ist]; }
+      DN = dnClean(DN); saveDN(); render();
+      const left = toDo(r).map(x => TEAMWORD[x].toLowerCase());
+      toast(dn.checked ? ist + ': ' + TEAMWORD[t].toLowerCase() + ' marked done' + (left.length ? '. ' + left.join(' and ') + ' still to do, and the plan has been updated.' : '. All its build work is done, so it\'s out of the plan.') : ist + ': ' + TEAMWORD[t].toLowerCase() + ' back to do, and the plan has been updated.');
+      return;
+    }
     const p = e.target.closest('[data-pm]');
     if (p) { const k = p.dataset.pm; if (PMS.includes(p.value)) PM[k] = p.value; else delete PM[k]; PM = pmClean(PM); savePM(); render(true); toast(k + ': ' + (PM[k] || 'Permit/Public cleared')); return; }
     const el = e.target.closest('[data-tt]'); if (!el) return;

@@ -21,7 +21,9 @@ Build teams stay out overnight: each day carries on from where they finished the
 
 Surveys already booked keep their day. On Build work, choose whether dates already planned in Dynamics are kept (unless after the required date) or ignored so everything is planned fresh. Change who or which day in the table, and that job is locked while the rest is re-planned.
 
-On Build work you can also set runs yourself: pick a day, then in each team's run use the arrows to change the order, ✕ to take a job out, and **Add a job to this run** to put one in (it goes where it adds the least driving). A run you've changed says **Set by you**; the planner leaves it exactly as it is and plans everything else around it. **Let the planner do it** hands it back. Runs you set are kept in this browser until their day has passed. Poles go to poling teams and everything else to civils; set how long each work item takes in the **Work to do** table.
+On Build work you can also set runs yourself: pick a day, then in each team's run use the arrows to change the order, ✕ to take a job out, and **Add a job to this run** to put one in (it goes where it adds the least driving). A run you've changed says **Set by you**; the planner leaves it exactly as it is and plans everything else around it. **Let the planner do it** hands it back. Runs you set are kept in this browser until their day has passed.
+
+When poling (or civils) is finished but the task is still open in Dynamics because the other part isn't done, tick **Poles done** (or **Civils done**) under that part in the Plan column. That part comes out of the plan, the work summary and the poles count, and Planned Completion Date 1 is worked out from what's left. Filter the table with **Part done, waiting on the rest** to see them. The ticks are shared with your team (task numbers only). Poles go to poling teams and everything else to civils; set how long each work item takes in the **Work to do** table.
 
 Each plan has three buttons:
 - **Download for Dynamics** gives you the export back with Planned Survey Date (or Planned Completion Date 1) filled in, ready to import.
