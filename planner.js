@@ -8,7 +8,8 @@ const dmin = k => k <= 0.05 ? 0 : k / 45 * 60 + 4;
 const hhmm = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(Math.round(m % 60)).padStart(2, '0');
 const roundTo5 = m => Math.round(m / 5) * 5;
 
-/* jobs:   [{k, ll:[lat,lon]|null, mins, due:iso|null, role, fix:iso|null, lock:{pid, iso}|null}]
+/* jobs:   [{k, ll:[lat,lon]|null, mins, due:iso|null, role, fix:iso|null, lock:{pid, iso, n?}|null}]
+   A lock with n is part of a run you've set yourself: that run keeps exactly those jobs, in that order.
    people: [{id, name, role, ll:[lat,lon]|null, per, s, f (minutes from midnight), works(iso), away}]
    Someone who stays away overnight (away) starts each day where they finished the day before, and only goes home
    when the run is done, before a day off and at the weekend. */
@@ -48,8 +49,14 @@ function planWork(o) {
     }
     at.set(j.k, list);
   }
-  // 1. what you've fixed yourself
-  for (const j of jobs) if (j.lock && P[j.lock.pid]) { const r = route(P[j.lock.pid], j.lock.iso); if (isLong(r.p, j) && !r.stops.length) putLong(r, j); else put(r, j, bestIns(r, j)); j.locked = true; }
+  // 1. what you've fixed yourself: runs you've set in your order first, then single jobs where they fit best
+  const mine = jobs.filter(j => j.lock && P[j.lock.pid]).sort((a, b) => (a.lock.n ?? 1e9) - (b.lock.n ?? 1e9));
+  for (const j of mine) {
+    const r = route(P[j.lock.pid], j.lock.iso), set = j.lock.n != null;
+    if (set) r.manual = true;
+    if (isLong(r.p, j) && !r.stops.length) putLong(r, j); else put(r, j, set ? { i: r.stops.length } : bestIns(r, j));
+    j.locked = true;
+  }
   const last = days[days.length - 1] || o.from;
   const later = jobs.filter(j => !at.has(j.k) && j.fix && j.fix > last);
   // 2. day by day
@@ -64,12 +71,12 @@ function planWork(o) {
     for (const j of jobs) {
       if (at.has(j.k) || j.fix !== iso) continue;
       let best = null, bc = Infinity;
-      for (const p of avail) { if (p.role !== j.role) continue; const r = route(p, iso), ins = bestIns(r, j), c = (r.block ? 5000 : 0) + (fits(r, j, ins) ? 0 : 1000) + ins.d; if (c < bc) { bc = c; best = { r, ins }; } }
+      for (const p of avail) { if (p.role !== j.role) continue; const r = route(p, iso); if (r.manual) continue; const ins = bestIns(r, j), c = (r.block ? 5000 : 0) + (fits(r, j, ins) ? 0 : 1000) + ins.d; if (c < bc) { bc = c; best = { r, ins }; } }
       if (best) { if (isLong(best.r.p, j) && !best.r.stops.length) putLong(best.r, j); else put(best.r, j, best.ins); }
     }
     for (let moved = true; moved;) {
       moved = false;
-      const order = avail.map(p => route(p, iso)).filter(r => !r.block).sort((a, b) => a.stops.length - b.stops.length || a.p.name.localeCompare(b.p.name));
+      const order = avail.map(p => route(p, iso)).filter(r => !r.block && !r.manual).sort((a, b) => a.stops.length - b.stops.length || a.p.name.localeCompare(b.p.name));
       for (const r of order) {
         if (r.block || r.stops.length >= r.p.per) continue;
         let best = null, bc = Infinity;
@@ -87,7 +94,7 @@ function planWork(o) {
         if (best) { if (best.long) putLong(r, best.j); else put(r, best.j, best.ins); moved = true; }
       }
     }
-    for (const p of avail) { const r = R.get(p.id + '|' + iso); if (r && r.stops.length) { r.stops = order(r, r.stops); r.ordered = true; } }
+    for (const p of avail) { const r = R.get(p.id + '|' + iso); if (r && r.stops.length && !r.manual) { r.stops = order(r, r.stops); r.ordered = true; } }
   }
   // 3. the best order for each run, and times
   function order(r, st) {
@@ -108,7 +115,7 @@ function planWork(o) {
     const pr = before(r), nx = r.p.away ? R.get(r.p.id + '|' + dayAfter(r.iso)) : null;
     r.from = pr ? lastOf(pr).j.ll : home(r.p); r.fromHome = !pr; r.fromJ = pr ? lastOf(pr).j : null;
     r.goesHome = !(nx && nx.stops.length);
-    if (!r.ordered) r.stops = order(r, r.stops);
+    if (!r.ordered && !r.manual) r.stops = order(r, r.stops);
     let t = r.p.s, prev = null, km = 0; // at the first job at the start time
     r.stops.forEach((s, i) => { if (prev) { const g = gkm(prev, s.j.ll); km += g; t += dmin(g); } else { const g = gkm(r.from, s.j.ll); km += g; r.leave = t - dmin(g); } s.arr = t; t += s.m; s.dep = t; s.n = i + 1; prev = s.j.ll; });
     const g = r.goesHome ? gkm(prev, home(r.p)) : 0; r.km = km + g; r.done = t; r.end = t + dmin(g); r.over = r.done > r.p.f + 5;
@@ -172,9 +179,20 @@ function simpleXlsx(rows, sheet) {
 function planView(cfg) {
   const pre = cfg.pre, el = id => $('#' + pre + id);
   const opt = Object.assign({ from: 1, keep: true }, LS.get('ew.plan.' + pre, {}));
-  const S = { plan: null, day: '', locks: {}, people: [], col: {}, pts: [] };
+  // With cfg.manual you can set runs yourself; what you set is kept in this browser until its day has passed.
+  const LKEY = 'ew.plan.locks.' + pre;
+  function loadLocks() {
+    const o = LS.get(LKEY, {}), t = SH.iso(SH.today()), out = {};
+    for (const [k, v] of Object.entries(o && typeof o === 'object' && !Array.isArray(o) ? o : {})) {
+      if (v === '-') out[k] = v;
+      else if (v && typeof v.pid === 'string' && typeof v.iso === 'string' && v.iso >= t) out[k] = Object.assign({ pid: v.pid, iso: v.iso }, Number.isFinite(v.n) ? { n: v.n } : {});
+    }
+    return out;
+  }
+  const S = { plan: null, day: '', locks: cfg.manual ? loadLocks() : {}, people: [], col: {}, pts: [] };
   const saveOpt = () => LS.set('ew.plan.' + pre, opt);
-  el('From').value = String(opt.from); el('Keep').checked = !!opt.keep;
+  const kv = el('Keep'), keepGet = () => kv.type === 'checkbox' ? kv.checked : kv.value === '1';
+  el('From').value = String(opt.from); if (kv.type === 'checkbox') kv.checked = !!opt.keep; else kv.value = opt.keep ? '1' : '0';
   const map = MiniMap.create(el('Map'), i => { const p = S.pts[i]; if (p && p.k) cfg.highlight(p.k); });
   const people = peopleList(el('People'), cfg.roles, cfg.peopleOpts);
 
@@ -183,11 +201,12 @@ function planView(cfg) {
     const ids = Object.keys(PP).filter(id => cfg.roles.includes(PP[id].role)).sort((a, b) => PP[a].name.localeCompare(PP[b].name));
     S.col = {}; ids.forEach((id, i) => { S.col[id] = PLAN_COL[i % PLAN_COL.length]; });
     S.people = ids.map(id => { const p = PP[id]; return { id, name: p.name, role: p.role, ll: p.lat != null ? [p.lat, p.lon] : null, per: p.per, s: hm(p.start), f: hm(p.fin), works: iso => ppWorks(p, iso), away: !!p.away }; });
+    if (cfg.manual) LS.set(LKEY, S.locks);
     const from = startDay(), jobs = cfg.jobs({ from, keep: !!opt.keep });
     for (const j of jobs) { const l = S.locks[j.k]; if (l === '-') j.skip = true; else if (l) j.lock = l; }
     S.plan = S.people.length ? planWork({ jobs, people: S.people, from, nDays: 30 }) : null;
     S.jobs = jobs; S.byK = new Map(jobs.map(j => [j.k, j]));
-    if (S.plan && S.day && !S.plan.routes.some(r => r.iso === S.day)) S.day = '';
+    if (S.plan && S.day && !(cfg.manual ? S.plan.days.includes(S.day) : S.plan.routes.some(r => r.iso === S.day))) S.day = '';
   }
   const who = pid => (PP[pid] || {}).name || '';
   const dayChip = iso => SH.fmt(SH.fromIso(iso));
@@ -209,6 +228,31 @@ function planView(cfg) {
       '<select data-lk="' + esc(k) + '" data-f="iso" aria-label="Day"' + (w ? '' : ' disabled') + '>' + (w ? '' : '<option>–</option>') + days.map(d => '<option value="' + d + '"' + (d === di ? ' selected' : '') + '>' + esc(dayChip(d)) + '</option>').join('') + '</select>' +
       (w && w.stop ? '<span class="sub">' + (w.days > 1 ? w.days + ' days, ' : '') + 'stop ' + w.stop.n + ', about ' + hhmm(roundTo5(w.stop.arr)) + (late ? ' <span class="warn">after the due date</span>' : '') + '</span>' : !w && j.fix ? '<span class="sub">Booked ' + esc(dayChip(j.fix)) + '</span>' : !w ? '<span class="sub warn">' + esc(whyNot(j)) + '</span>' : '') +
       (lk ? '<button type="button" class="linkb sm" data-unlock="' + esc(k) + '">Unlock</button>' : '') + '</div>';
+  }
+  /* ---------- runs you set yourself (cfg.manual) ---------- */
+  const routeOf = (pid, iso) => S.plan && S.plan.routes.find(x => x.p.id === pid && x.iso === iso);
+  const runKeys = (pid, iso) => { const r = routeOf(pid, iso); return r ? r.stops.filter(s => !s.cont).map(s => s.j.k) : []; };
+  // a run you've set keeps exactly these jobs, in this order
+  function setRun(pid, iso, keys) {
+    for (const [k, l] of Object.entries(S.locks)) if (l && l !== '-' && l.pid === pid && l.iso === iso && !keys.includes(k)) delete S.locks[k];
+    keys.forEach((k, n) => { S.locks[k] = { pid, iso, n }; });
+  }
+  // where a job adds the least driving to a run
+  function insertAt(r, p, keys, k) {
+    const j = S.byK.get(k); if (!j || !j.ll || !keys.length) return keys.length;
+    const start = (r && r.from) || p.ll || NI_MID, pts = [start, ...keys.map(x => (S.byK.get(x) || {}).ll || start)];
+    if (!p.away) pts.push(p.ll || NI_MID);
+    let bi = keys.length, bd = Infinity;
+    for (let i = 0; i < pts.length - 1; i++) { const d = gkm(pts[i], j.ll) + gkm(j.ll, pts[i + 1]) - gkm(pts[i], pts[i + 1]); if (d < bd) { bd = d; bi = i; } }
+    if (p.away && gkm(pts[pts.length - 1], j.ll) < bd) bi = keys.length;
+    return Math.min(bi, keys.length);
+  }
+  // jobs this person could add to a run, nearest first
+  function addOpts(r, p) {
+    const last = r && r.stops.length ? r.stops[r.stops.length - 1].j.ll : (r && r.from) || p.ll || NI_MID, inRun = new Set(r ? r.stops.map(s => s.j.k) : []);
+    const L = S.jobs.filter(j => j.role === p.role && j.ll && !j.hold && !inRun.has(j.k)).map(j => [j, gkm(last, j.ll)]).sort((a, b) => a[1] - b[1]).slice(0, 80);
+    return '<option value="">Add a ' + esc(cfg.noun) + ' to this run…</option>' + L.map(([j, d]) => { const w = where(j.k);
+      return '<option value="' + esc(j.k) + '">' + esc(cfg.short(j)) + ' · ' + Math.round(d) + ' km' + (j.due ? ' · ' + esc(cfg.dueWordShort) + ' ' + esc(dayChip(j.due)) : '') + (w ? ' · now ' + esc(who(w.pid)) + ', ' + esc(dayChip(w.iso)) : S.locks[j.k] === '-' ? ' · left out' : ' · not planned') + '</option>'; }).join('');
   }
   function whyNot(j) {
     if (j.hold) return j.hold;
@@ -250,10 +294,13 @@ function planView(cfg) {
     el('PlanSum').innerHTML = '<b>' + planned + ' ' + esc(planned === 1 ? cfg.noun : cfg.nouns) + '</b> planned over ' + usedDays.length + ' working day' + (usedDays.length === 1 ? '' : 's') + ' for ' + S.people.length + ' ' + esc(S.people.length === 1 ? cfg.personWord : cfg.peopleWord) + ', from ' + esc(dayChip(startDay())) + '.' +
       (late ? ' <span class="warn">' + late + ' after the ' + esc(cfg.dueWord) + '.</span>' : '') +
       (P.unplanned.length ? ' <span class="warn">' + P.unplanned.length + ' couldn\'t be planned.</span>' : '') +
-      (overDay ? ' <span class="warn">' + overDay + ' run' + (overDay === 1 ? '' : 's') + ' finish late.</span>' : '') +
+      (overDay ? ' <span class="warn">' + overDay + (overDay === 1 ? ' run finishes' : ' runs finish') + ' late.</span>' : '') +
       (P.later.length ? ' ' + P.later.length + ' already booked further ahead.' : '');
     const cnt = iso => P.routes.filter(r => r.iso === iso).reduce((n, r) => n + r.stops.length, 0);
-    chips.innerHTML = '<button type="button" class="chip" data-day="" aria-pressed="' + (!S.day) + '">Everything</button>' + usedDays.slice(0, 15).map(d => '<button type="button" class="chip" data-day="' + d + '" aria-pressed="' + (S.day === d) + '">' + esc(dayChip(d)) + ' <span class="cn">' + cnt(d) + '</span></button>').join('');
+    const chipDays = cfg.manual ? P.days.filter((d, i) => i < 10 || d <= (usedDays[usedDays.length - 1] || '')).slice(0, 20) : usedDays.slice(0, 15);
+    if (cfg.manual && !opt.keep && cfg.ignoreNote) el('PlanSum').innerHTML += ' ' + esc(cfg.ignoreNote);
+    {const mine = new Set(P.routes.filter(r => r.manual).map(r => r.p.id + '|' + r.iso)).size; if (cfg.manual && mine) el('PlanSum').innerHTML += ' You\'ve set ' + mine + ' run' + (mine === 1 ? '' : 's') + ' yourself.';}
+    chips.innerHTML = '<button type="button" class="chip" data-day="" aria-pressed="' + (!S.day) + '">Everything</button>' + chipDays.map(d => '<button type="button" class="chip" data-day="' + d + '" aria-pressed="' + (S.day === d) + '">' + esc(dayChip(d)) + ' <span class="cn">' + cnt(d) + '</span></button>').join('');
     if (!S.day) {
       S.pts = cfg.statusPts(); map.set(S.pts); el('Legend').innerHTML = cfg.statusLegend();
       const days = usedDays.slice(0, 10);
@@ -274,16 +321,46 @@ function planView(cfg) {
     map.set(S.pts, lines);
     el('Legend').innerHTML = rs.map(r => '<span><i style="background:' + S.col[r.p.id] + '"></i>' + esc(r.p.name) + '</span>').join('') + '<span><i class="hm"></i>Home</span>';
     const idle = S.people.filter(p => p.works(day) && !rs.some(r => r.p.id === p.id)), off = S.people.filter(p => !p.works(day) && ppOffWhy(PP[p.id], day));
-    runs.innerHTML = '<div class="runs">' + rs.map(r => '<section class="run" style="--pc:' + S.col[r.p.id] + '"><header><i></i><b>' + esc(r.p.name) + '</b><span>' + (r.block && r.stops.length === 1 ? esc(r.stops[0].cont ? 'carrying on' : 'all day') : r.stops.length + ' ' + esc(r.stops.length === 1 ? cfg.noun : cfg.nouns)) + ', ' + Math.round(r.km) + ' km, ' + (r.fromHome ? 'leaves home about ' : 'carries on from ' + esc(cfg.town(r.fromJ)) + ', leaves about ') + hhmm(roundTo5(r.leave)) + ', done about ' + hhmm(roundTo5(r.done)) + (r.over ? ' <span class="warn">after ' + esc(PP[r.p.id].fin) + '</span>' : '') + (r.goesHome ? ', home about ' + hhmm(roundTo5(r.end)) : ', stays out') + '</span></header><ol>' +
-      r.stops.map(s => '<li data-k="' + esc(s.j.k) + '"><span class="t">' + hhmm(roundTo5(s.arr)) + '</span><span class="w">' + cfg.stopHtml(s.j) + (s.cont ? ' <span class="mute">(carrying on)</span>' : '') + (s.j.locked ? ' <span class="mute">(locked)</span>' : '') + '</span>' + (s.j.due ? '<span class="d' + (day > s.j.due ? ' warn' : '') + '">' + esc(cfg.dueWordShort) + ' ' + esc(dayChip(s.j.due)) + '</span>' : '') + '</li>').join('') + '</ol></section>').join('') + '</div>' +
-      (idle.length || off.length ? '<p class="sm mute">' + [idle.length ? 'Nothing planned: ' + idle.map(p => esc(p.name)).join(', ') + '.' : '', off.length ? 'Off: ' + off.map(p => esc(p.name) + ' (' + esc(ppOffWhy(PP[p.id], day).toLowerCase()) + ')').join(', ') + '.' : ''].filter(Boolean).join(' ') + '</p>' : '');
+    const ed = !!cfg.manual;
+    const runCard = r => {
+      const id = r.p.id + '|' + r.iso, edit = ed && !r.block;
+      return '<section class="run' + (ed ? ' ed' : '') + '" data-run="' + esc(id) + '" style="--pc:' + S.col[r.p.id] + '"><header><i></i><b>' + esc(r.p.name) + '</b>' + '<span>' + (r.block && r.stops.length === 1 ? esc(r.stops[0].cont ? 'carrying on' : 'all day') : r.stops.length + ' ' + esc(r.stops.length === 1 ? cfg.noun : cfg.nouns)) + ', ' + Math.round(r.km) + ' km, ' + (r.fromHome ? 'leaves home about ' : 'carries on from ' + esc(cfg.town(r.fromJ)) + ', leaves about ') + hhmm(roundTo5(r.leave)) + ', done about ' + hhmm(roundTo5(r.done)) + (r.over ? ' <span class="warn">after ' + esc(PP[r.p.id].fin) + '</span>' : '') + (r.goesHome ? ', home about ' + hhmm(roundTo5(r.end)) : ', stays out') + '</span>' +
+        (r.manual ? '<span class="mine">Set by you</span><button type="button" class="linkb sm" data-auto="' + esc(id) + '">Let the planner do it</button>' : '') + '</header><ol>' +
+        r.stops.map((s, i) => '<li data-k="' + esc(s.j.k) + '"><span class="t">' + hhmm(roundTo5(s.arr)) + '</span><span class="w">' + cfg.stopHtml(s.j) + (s.cont ? ' <span class="mute">(carrying on)</span>' : '') + (s.j.locked && !r.manual ? ' <span class="mute">(locked)</span>' : '') + (ed && s.j.due ? '<span class="d' + (day > s.j.due ? ' warn' : '') + '">' + esc(cfg.dueWordShort) + ' ' + esc(dayChip(s.j.due)) + '</span>' : '') + '</span>' +
+          (ed ? '' : s.j.due ? '<span class="d' + (day > s.j.due ? ' warn' : '') + '">' + esc(cfg.dueWordShort) + ' ' + esc(dayChip(s.j.due)) + '</span>' : '') +
+          (edit && !s.cont ? '<span class="ctl"><button type="button" data-mv="up" aria-label="Earlier in the run"' + (i === 0 ? ' disabled' : '') + '>↑</button><button type="button" data-mv="down" aria-label="Later in the run"' + (i === r.stops.length - 1 ? ' disabled' : '') + '>↓</button><button type="button" data-mv="out" aria-label="Take it out of this run">✕</button></span>' : ed ? '<span></span>' : '') + '</li>').join('') + '</ol>' +
+        (edit ? '<div class="addw"><select class="give" data-add="' + esc(id) + '" aria-label="Add a ' + esc(cfg.noun) + ' to ' + esc(r.p.name) + '\'s run">' + addOpts(r, r.p) + '</select></div>' : '') + '</section>';
+    };
+    const idleCard = p => '<section class="run ed" data-run="' + esc(p.id + '|' + day) + '" style="--pc:' + S.col[p.id] + '"><header><i></i><b>' + esc(p.name) + '</b><span>Nothing planned</span></header><div class="addw"><select class="give" data-add="' + esc(p.id + '|' + day) + '" aria-label="Add a ' + esc(cfg.noun) + ' to ' + esc(p.name) + '\'s run">' + addOpts(null, p) + '</select></div></section>';
+    runs.innerHTML = '<div class="runs">' + rs.map(runCard).join('') + (ed ? idle.map(idleCard).join('') : '') + '</div>' +
+      ((!ed && idle.length) || off.length ? '<p class="sm mute">' + [!ed && idle.length ? 'Nothing planned: ' + idle.map(p => esc(p.name)).join(', ') + '.' : '', off.length ? 'Off: ' + off.map(p => esc(p.name) + ' (' + esc(ppOffWhy(PP[p.id], day).toLowerCase()) + ')').join(', ') + '.' : ''].filter(Boolean).join(' ') + '</p>' : '');
   }
 
   function refresh(table) { run(); draw(); if (table) cfg.redraw(); }
   el('Days').addEventListener('click', e => { const b = e.target.closest('[data-day]'); if (!b) return; S.day = b.dataset.day; draw(); });
-  el('Runs').addEventListener('click', e => { if (e.target.closest('input,select,textarea')) return; const b = e.target.closest('[data-day]'); if (b) { S.day = b.dataset.day; draw(); el('PlanSec').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; } const li = e.target.closest('li[data-k]'); if (li) cfg.highlight(li.dataset.k); });
+  el('Runs').addEventListener('click', e => {
+    const mv = e.target.closest('[data-mv]');
+    if (mv) {
+      const [pid, iso] = mv.closest('[data-run]').dataset.run.split('|'), k = mv.closest('li[data-k]').dataset.k, keys = runKeys(pid, iso), i = keys.indexOf(k);
+      if (i < 0) return;
+      if (mv.dataset.mv === 'out') { keys.splice(i, 1); setRun(pid, iso, keys); delete S.locks[k]; refresh(true); toast('Taken out of ' + who(pid) + '\'s run. The planner will fit it in somewhere else.'); return; }
+      const t = mv.dataset.mv === 'up' ? i - 1 : i + 1; if (t < 0 || t >= keys.length) return;
+      [keys[i], keys[t]] = [keys[t], keys[i]]; setRun(pid, iso, keys); refresh(true);
+      const b = el('Runs').querySelector('[data-run="' + CSS.escape(pid + '|' + iso) + '"] li[data-k="' + CSS.escape(k) + '"] [data-mv="' + mv.dataset.mv + '"]'); if (b && !b.disabled) b.focus();
+      return;
+    }
+    const au = e.target.closest('[data-auto]');
+    if (au) { const [pid, iso] = au.dataset.auto.split('|'); for (const [k, l] of Object.entries(S.locks)) if (l && l !== '-' && l.pid === pid && l.iso === iso) delete S.locks[k]; refresh(true); toast(who(pid) + '\'s run on ' + dayChip(iso) + ' is back with the planner.'); return; }
+    if (e.target.closest('input,select,textarea')) return; const b = e.target.closest('[data-day]'); if (b) { S.day = b.dataset.day; draw(); el('PlanSec').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; } const li = e.target.closest('li[data-k]'); if (li) cfg.highlight(li.dataset.k); });
+  el('Runs').addEventListener('change', e => {
+    const s = e.target.closest('[data-add]'); if (!s || !s.value) return;
+    const [pid, iso] = s.dataset.add.split('|'), k = s.value, p = S.people.find(x => x.id === pid); if (!p) return;
+    const keys = runKeys(pid, iso).filter(x => x !== k); keys.splice(insertAt(routeOf(pid, iso), p, keys, k), 0, k);
+    setRun(pid, iso, keys); refresh(true);
+    const j = S.byK.get(k); toast('Added ' + (j ? cfg.short(j) : k) + ' to ' + who(pid) + '\'s run on ' + dayChip(iso) + '.');
+  });
   el('From').addEventListener('change', () => { opt.from = +el('From').value; saveOpt(); refresh(true); });
-  el('Keep').addEventListener('change', () => { opt.keep = el('Keep').checked; saveOpt(); refresh(true); });
+  el('Keep').addEventListener('change', () => { opt.keep = keepGet(); saveOpt(); refresh(true); });
   window.addEventListener('people-changed', () => { if (cfg.has()) refresh(true); });
 
   // Downloads and copying
@@ -323,5 +400,5 @@ function planView(cfg) {
   }
   window.addEventListener('people-changed', pplSum);
   pplSum();
-  return { run, draw, refresh, cell, bindTable, where, focus, people, day: () => S.day, col: id => S.col[id], clearLocks: () => { S.locks = {}; S.day = ''; }, plan: () => S.plan };
+  return { run, draw, refresh, cell, bindTable, where, focus, people, day: () => S.day, col: id => S.col[id], clearLocks: () => { if (!cfg.manual) S.locks = {}; S.day = ''; }, plan: () => S.plan };
 }

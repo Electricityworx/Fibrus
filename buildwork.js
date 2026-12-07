@@ -55,7 +55,7 @@
   const partItems = (r, team) => r.items.filter(i => i.team === team);
   const itemsTxt = its => its.map(i => (i.code ? i.code + ' ' : '') + i.what + (i.qty && i.qty !== 1 ? ' ×' + i.qty : '')).join(', ');
   const ctl = planView({
-    pre: 'bw', roles: ['Poling', 'Civils'], noun: 'job', nouns: 'jobs', Nouns: 'Build work', personWord: 'team', peopleWord: 'teams', dueWord: 'required date', dueWordShort: 'Needed',
+    pre: 'bw', roles: ['Poling', 'Civils'], manual: true, ignoreNote: 'Dates already planned in Dynamics are being ignored.', noun: 'job', nouns: 'jobs', Nouns: 'Build work', personWord: 'team', peopleWord: 'teams', dueWord: 'required date', dueWordShort: 'Needed',
     peopleOpts: { perLabel: 'Jobs a day', none: 'No build teams yet. Add your poling and civils teams with where they start from.', addLabel: 'Add team' },
     has: () => BW.rows.length > 0,
     jobs: ({ from, keep }) => BW.rows.flatMap(r => r.teams.map(team => {
@@ -64,7 +64,7 @@
     })),
     statusPts: () => (BW.view || []).filter(hasLL).map(r => ({ k: r.ist + '|' + r.teams[0], lat: r.lat, lon: r.lon, color: STATUS_COL[r.state], title: r.ist + ' ' + r.town, html: '<b>' + esc(r.ist) + '</b><br>' + esc(r.cust) + '<br>' + addr(r) + '<br>Required by <b>' + esc(SH.fmt(r.req)) + '</b> (' + esc(leftTxt(r)) + ')<br>Planned in Dynamics: ' + planTxt(r) + '<br>' + r.items.map(i => esc((i.code ? i.code + ' ' : '') + i.what + (i.qty !== 1 ? ' ×' + i.qty : ''))).join('<br>') })),
     statusLegend: () => ['over', 'today', 'soon', 'ok'].map(k => '<span><i style="background:' + STATUS_COL[k] + '"></i>' + STATE[k] + (k === 'soon' ? ' (5 working days)' : '') + '</span>').join(''),
-    short: j => j.r.ist + ' ' + TEAMWORD[j.team].toLowerCase() + ', ' + j.r.town,
+    short: j => j.r.ist + ' ' + TEAMWORD[j.team].toLowerCase() + ', ' + titleCase(j.r.town),
     town: j => j ? titleCase(j.r.town) : '',
     stopHtml: j => '<b>' + esc(j.r.ist) + '</b> ' + esc(titleCase(j.r.town)) + ', ' + esc([j.r.num, titleCase(j.r.street)].filter(Boolean).join(' ')) + ' <span class="mute">' + esc(j.r.pc) + '</span><div class="sub">' + esc(itemsTxt(j.its)) + ', about ' + (Math.round(j.mins / 30) / 2) + ' h</div>',
     text: j => j.r.ist + ' ' + [j.r.num, titleCase(j.r.street), titleCase(j.r.town)].filter(Boolean).join(' ') + ' ' + j.r.pc + ': ' + itemsTxt(j.its),

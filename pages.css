@@ -225,6 +225,16 @@ button.ph-stat:disabled:hover span{text-decoration:none;color:rgba(255,255,255,.
 .run .d{font-size:12px;color:var(--mute);white-space:nowrap}
 .run .d.warn{color:light-dark(#B3261E,#ff8a80);font-weight:600}
 .run .sub{font-size:12px;color:var(--mute)}
+/* runs you set yourself (Build work) */
+.run.ed li{grid-template-columns:44px minmax(0,1fr) auto}
+.run.ed .w .d{display:block;margin-top:2px}
+.run .ctl{display:flex;gap:4px;align-self:center}
+.run .ctl button{min-width:34px;min-height:34px;padding:0;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font-size:15px;line-height:1;cursor:pointer}
+.run .ctl button:hover:not(:disabled){border-color:var(--ink)}
+.run .ctl button:disabled{opacity:.35;cursor:default}
+.run .addw{margin-top:8px}
+.run .addw .give{width:100%;min-height:38px;font-size:14px}
+.run header .mine{font-size:12px;font-weight:600;color:var(--pc);border:1px solid var(--pc);border-radius:999px;padding:0 8px}
 .dtable td.plcell{min-width:300px}
 .wks{margin-top:4px}
 .plc{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}
