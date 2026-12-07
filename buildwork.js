@@ -62,6 +62,7 @@
   if (window.APP) { APP.bwdone = () => DN; APP.setBwdone = o => { DN = dnClean(o); LS.set('ew.bwdone', DN); if (BW.rows.length) render(); }; }
   const TEAMWORD = { Poling: 'Poles', Civils: 'Civils' };
   const byIst = k => BW.rows.find(r => r.ist === k.split('|')[0]);
+  const taskHtml = r => '<b>' + esc(r.ist) + '</b><br>' + esc(r.cust) + '<br>' + addr(r) + '<br>Required by <b>' + esc(SH.fmt(r.req)) + '</b> (' + esc(leftTxt(r)) + ')<br>Planned in Dynamics: ' + planTxt(r) + '<br>' + r.items.map(i => esc((i.code ? i.code + ' ' : '') + i.what + (i.qty !== 1 ? ' ×' + i.qty : '')) + (isDone(r, i.team) ? ' <span class="mute">(done)</span>' : '')).join('<br>');
   const partItems = (r, team) => r.items.filter(i => i.team === team);
   const itemsTxt = its => its.map(i => (i.code ? i.code + ' ' : '') + i.what + (i.qty && i.qty !== 1 ? ' ×' + i.qty : '')).join(', ');
   const ctl = planView({
@@ -72,7 +73,11 @@
       const its = partItems(r, team), mins = Math.max(30, Math.round(its.reduce((m, i) => m + (i.qty || 1) * hrsOf(i) * 60, 0)));
       return { k: r.ist + '|' + team, r, team, its, ll: hasLL(r) ? [r.lat, r.lon] : null, mins, due: r.req ? SH.iso(r.req) : null, role: team, hold: ttHold(r), win: ttWin(r), fix: keep && r.plan && SH.iso(r.plan) >= from && (!r.req || r.plan <= r.req) && (!ttWin(r) || (SH.iso(r.plan) >= ttWin(r).from && SH.iso(r.plan) <= ttWin(r).to)) ? SH.iso(r.plan) : null }; // a date after the required date gets re-planned
     })),
-    statusPts: () => (BW.view || []).filter(hasLL).map(r => ({ k: r.ist + '|' + r.teams[0], lat: r.lat, lon: r.lon, color: STATUS_COL[r.state], title: r.ist + ' ' + r.town, html: '<b>' + esc(r.ist) + '</b><br>' + esc(r.cust) + '<br>' + addr(r) + '<br>Required by <b>' + esc(SH.fmt(r.req)) + '</b> (' + esc(leftTxt(r)) + ')<br>Planned in Dynamics: ' + planTxt(r) + '<br>' + r.items.map(i => esc((i.code ? i.code + ' ' : '') + i.what + (i.qty !== 1 ? ' ×' + i.qty : ''))).join('<br>') })),
+    statusPts: () => (BW.view || []).filter(hasLL).map(r => ({ k: r.ist + '|' + r.teams[0], lat: r.lat, lon: r.lon, color: STATUS_COL[r.state], title: r.ist + ' ' + r.town, html: taskHtml(r) })),
+    // the box beside a job clicked on the map: the task, then who and which day for each part still to do
+    info: k => { const r = byIst(k); return r ? taskHtml(r) : ''; },
+    parts: k => { const r = byIst(k); return r ? toDo(r).map(t => r.ist + '|' + t) : [k]; },
+    partLabel: k => { const t = k.split('|')[1]; return '<span class="wk" data-team="' + esc(t) + '">' + esc(TEAMWORD[t] || t) + '</span>'; },
     statusLegend: () => ['over', 'today', 'soon', 'ok'].map(k => '<span><i style="background:' + STATUS_COL[k] + '"></i>' + STATE[k] + (k === 'soon' ? ' (5 working days)' : '') + '</span>').join(''),
     short: j => j.r.ist + ' ' + TEAMWORD[j.team].toLowerCase() + ', ' + titleCase(j.r.town),
     town: j => j ? titleCase(j.r.town) : '',

@@ -56,6 +56,19 @@ button.ph-stat:disabled:hover span{text-decoration:none;color:rgba(255,255,255,.
 .mm-pt{cursor:pointer}
 .mm-pt:hover{stroke-width:3}
 .mm-note{position:absolute;left:12px;bottom:8px;margin:0;font-size:12px;background:var(--bg);padding:2px 8px;border-radius:4px}
+/* the box beside a job clicked on the Surveys or Build work map */
+.mm-pop{position:absolute;z-index:5;width:min(330px,calc(100% - 12px));max-height:calc(100% - 12px);overflow:auto;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px #0003;padding:10px 12px}
+.mm-pop .mm-x{position:absolute;top:4px;right:6px;border:0;background:none;color:var(--mute);font-size:20px;line-height:1;min-width:32px;min-height:32px;cursor:pointer}
+.mm-plpop .maplibregl-popup-content{padding:10px 12px;border-radius:10px;max-height:330px;overflow:auto;color:var(--ink);background:var(--bg)}
+.mm-plpop .maplibregl-popup-close-button{font-size:20px;width:32px;height:32px}
+.mmpop{font-size:13px;line-height:1.4;color:var(--ink)}
+.mmpop .mmi{padding-right:24px}
+.mmpop .mmc{margin-top:8px;display:grid;gap:8px}
+.mmpop .mmrow{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px;align-items:start}
+.mmpop .mmrow.one{grid-template-columns:minmax(0,1fr)}
+.mmpop .mmrow .wk{margin:6px 0 0}
+.mmpop .plc select{max-width:100%}
+.mmpop .mmt{margin-top:8px}
 .pb-legend,.to-legend{display:flex;flex-wrap:wrap;gap:6px 18px;margin:10px 0 4px;font-size:13px;color:var(--mute)}
 .pb-legend span,.to-legend span{display:inline-flex;align-items:center;gap:6px}
 .pb-legend i{width:11px;height:11px;border-radius:50%;border:1.5px solid #fff;box-shadow:0 0 0 1px var(--line)}

@@ -193,7 +193,7 @@ function planView(cfg) {
   const saveOpt = () => LS.set('ew.plan.' + pre, opt);
   const kv = el('Keep'), keepGet = () => kv.type === 'checkbox' ? kv.checked : kv.value === '1';
   el('From').value = String(opt.from); if (kv.type === 'checkbox') kv.checked = !!opt.keep; else kv.value = opt.keep ? '1' : '0';
-  const map = MiniMap.create(el('Map'), i => { const p = S.pts[i]; if (p && p.k) cfg.highlight(p.k); });
+  const map = MiniMap.create(el('Map'), i => { const p = S.pts[i]; if (p && p.k) cfg.highlight(p.k); }, i => popNode(i));
   const people = peopleList(el('People'), cfg.roles, cfg.peopleOpts);
 
   function startDay() { let d = SH.today(); if (opt.from == 1 || !SH.isWork(d)) { d = SH.addDays(d, 1); while (!SH.isWork(d) && !Object.values(PP).some(p => cfg.roles.includes(p.role) && p.sat && d.getUTCDay() === 6)) d = SH.addDays(d, 1); } return SH.iso(d); }
@@ -225,7 +225,7 @@ function planView(cfg) {
     if (di && !days.includes(di)) days.unshift(di);
     const late = w && j.due && w.iso > j.due;
     return '<div class="plc' + (lk ? ' locked' : '') + '"><select data-lk="' + esc(k) + '" data-f="pid" aria-label="Who"><option value="">' + (w ? 'Not planned' : 'Not planned') + '</option>' + ppl.map(p => '<option value="' + p.id + '"' + (w && w.pid === p.id ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '<option value="-">Leave it out</option></select>' +
-      '<select data-lk="' + esc(k) + '" data-f="iso" aria-label="Day"' + (w ? '' : ' disabled') + '>' + (w ? '' : '<option>–</option>') + days.map(d => '<option value="' + d + '"' + (d === di ? ' selected' : '') + '>' + esc(dayChip(d)) + '</option>').join('') + '</select>' +
+      '<select data-lk="' + esc(k) + '" data-f="iso" aria-label="Day">' + (w ? '' : '<option value="">Pick a day</option>') + days.map(d => '<option value="' + d + '"' + (d === di ? ' selected' : '') + '>' + esc(dayChip(d)) + '</option>').join('') + '</select>' +
       (w && w.stop ? '<span class="sub">' + (w.days > 1 ? w.days + ' days, ' : '') + 'stop ' + w.stop.n + ', about ' + hhmm(roundTo5(w.stop.arr)) + (late ? ' <span class="warn">after the due date</span>' : '') + '</span>' : !w && j.fix ? '<span class="sub">Booked ' + esc(dayChip(j.fix)) + '</span>' : !w ? '<span class="sub warn">' + esc(whyNot(j)) + '</span>' : '') +
       (lk ? '<button type="button" class="linkb sm" data-unlock="' + esc(k) + '">Unlock</button>' : '') + '</div>';
   }
@@ -263,10 +263,10 @@ function planView(cfg) {
     if (j.win) return 'Doesn\'t fit on the TTRO date' + (j.win.to === j.win.from ? ' (' + SH.fmt(SH.fromIso(j.win.from)) + ')' : 's (' + SH.fmt(SH.fromIso(j.win.from)) + ' to ' + SH.fmt(SH.fromIso(j.win.to)) + ')');
     return 'Doesn\'t fit in the next 30 working days';
   }
-  function bindTable(t) {
-    t.addEventListener('change', e => {
+  function onLockChange(e) {
       const s = e.target.closest('[data-lk]'); if (!s) return;
       const k = s.dataset.lk, w = where(k);
+      if (s.dataset.f === 'iso' && !s.value) return;
       if (s.dataset.f === 'pid') {
         if (s.value === '-') S.locks[k] = '-';
         else if (!s.value) delete S.locks[k];
@@ -274,8 +274,22 @@ function planView(cfg) {
       } else S.locks[k] = { pid: w ? w.pid : (S.people.find(p => p.role === S.byK.get(k).role) || S.people[0]).id, iso: s.value };
       refresh(true);
       const l = S.locks[k]; toast(l === '-' ? 'Left out of the plan' : l ? 'Locked to ' + who(l.pid) + ' on ' + dayChip(l.iso) + '. The rest has been re-planned.' : 'Unlocked');
-    });
-    t.addEventListener('click', e => { const b = e.target.closest('[data-unlock]'); if (!b) return; delete S.locks[b.dataset.unlock]; refresh(true); toast('Unlocked. The rest has been re-planned.'); });
+  }
+  function onLockClick(e) { const b = e.target.closest('[data-unlock]'); if (!b) return; delete S.locks[b.dataset.unlock]; refresh(true); toast('Unlocked. The rest has been re-planned.'); }
+  function bindTable(t) { t.addEventListener('change', onLockChange); t.addEventListener('click', onLockClick); }
+
+  /* ---------- the box beside a job you click on the map: who and which day, for each part of it ---------- */
+  function popNode(i) {
+    const p = S.pts[i]; if (!p || !p.k || !S.byK || !S.byK.has(p.k) && !(cfg.parts && cfg.parts(p.k).length)) return null;
+    const node = document.createElement('div'); node.className = 'mmpop'; node.dataset.k = p.k;
+    node.innerHTML = '<div class="mmi">' + (cfg.info ? cfg.info(p.k) : p.html) + '</div><div class="mmc"></div><button type="button" class="linkb sm mmt">Show in the table</button>';
+    node.addEventListener('change', onLockChange); node.addEventListener('click', e => { if (e.target.closest('.mmt')) { cfg.highlight(node.dataset.k); return; } onLockClick(e); });
+    S.pop = node; fillPop(); return node;
+  }
+  function fillPop() {
+    const node = S.pop; if (!node) return;
+    const keys = cfg.parts ? cfg.parts(node.dataset.k) : [node.dataset.k];
+    node.querySelector('.mmc').innerHTML = !S.people.length ? '<p class="sm mute">Add ' + esc(cfg.peopleWord) + ' to plan this.</p>' : keys.map(k => '<div class="mmrow' + (cfg.partLabel ? '' : ' one') + '">' + (cfg.partLabel ? cfg.partLabel(k) : '') + cell(k) + '</div>').join('') || '<p class="sm mute">Nothing left to plan.</p>';
   }
 
   function draw() { draw0(); if (cfg.afterDraw) cfg.afterDraw(); }
@@ -336,7 +350,7 @@ function planView(cfg) {
       ((!ed && idle.length) || off.length ? '<p class="sm mute">' + [!ed && idle.length ? 'Nothing planned: ' + idle.map(p => esc(p.name)).join(', ') + '.' : '', off.length ? 'Off: ' + off.map(p => esc(p.name) + ' (' + esc(ppOffWhy(PP[p.id], day).toLowerCase()) + ')').join(', ') + '.' : ''].filter(Boolean).join(' ') + '</p>' : '');
   }
 
-  function refresh(table) { run(); draw(); if (table) cfg.redraw(); }
+  function refresh(table) { run(); draw(); if (table) cfg.redraw(); fillPop(); }
   el('Days').addEventListener('click', e => { const b = e.target.closest('[data-day]'); if (!b) return; S.day = b.dataset.day; draw(); });
   el('Runs').addEventListener('click', e => {
     const mv = e.target.closest('[data-mv]');
